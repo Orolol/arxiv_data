@@ -1,0 +1,4 @@
+Requirement already satisfied: websockets in /home/orolol/.pyenv/versions/3.12.2/envs/arxiv/lib/python3.12/site-packages (15.0.1)
+
+[notice] A new release of pip is available: 24.0 -> 26.0
+[notice] To update, run: python3.12 -m pip install --upgrade pip

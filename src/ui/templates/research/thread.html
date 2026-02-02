@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Thread {{ root_item.id if root_item else 'Not Found' }} - arXiv Research Workspace{% endblock %}
+{% block nav_research %}active{% endblock %}
+
+{% block content %}
+{% if root_item %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">{{ root_item.title }}</h1>
+    <a href="/ui/research/threads" class="btn btn-secondary btn-sm">Back to Threads</a>
+</div>
+
+<div class="card mb-1">
+    <div class="card-body">
+        <div class="text-sm text-muted mb-1">
+            <span class="badge badge-{{ root_item.item_type }}">{{ root_item.item_type }}</span>
+            <span class="badge badge-{{ root_item.status }}">{{ root_item.status }}</span>
+            by <strong>{{ root_item.author_agent_id }}</strong>
+            on {{ root_item.created_at[:16] if root_item.created_at else '-' }}
+        </div>
+        <p>{{ root_item.content }}</p>
+        {% if root_item.tags %}
+        <div class="entity-list mt-1">
+            {% for tag in root_item.tags %}<span class="entity-tag">{{ tag }}</span>{% endfor %}
+        </div>
+        {% endif %}
+        {% if root_item.referenced_papers %}
+        <div class="mt-1 text-sm">
+            <strong>Referenced papers:</strong>
+            {% for pid in root_item.referenced_papers %}
+            <a href="/ui/kb/paper/{{ pid }}">{{ pid }}</a>{% if not loop.last %}, {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Thread replies -->
+{% if thread_items|length > 1 %}
+<div class="card mb-1">
+    <div class="card-header">Replies ({{ thread_items|length - 1 }})</div>
+    <div class="card-body">
+        {% for item in thread_items %}
+        {% if item.id != root_item.id %}
+        {% set depth = item.path.split('/')|length - 1 %}
+        {% if depth > 4 %}{% set depth = 4 %}{% endif %}
+        <div class="thread-item depth-{{ depth }}">
+            <div class="thread-meta">
+                <span class="badge badge-{{ item.item_type }}">{{ item.item_type }}</span>
+                <strong>{{ item.author_agent_id }}</strong>
+                - {{ item.created_at[:16] if item.created_at else '-' }}
+                <span class="badge badge-{{ item.status }}">{{ item.status }}</span>
+            </div>
+            <div class="thread-content">
+                {% if item.title %}<strong>{{ item.title }}</strong><br>{% endif %}
+                {{ item.content }}
+            </div>
+            {% if item.referenced_papers %}
+            <div class="text-sm mt-1">
+                Papers: {% for pid in item.referenced_papers %}<a href="/ui/kb/paper/{{ pid }}">{{ pid }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Reply Form -->
+<div class="card">
+    <div class="card-header">Reply</div>
+    <div class="card-body">
+        <form action="/ui/research/threads/{{ root_item.id }}/reply" method="post">
+            <div class="form-inline mb-1">
+                <div class="form-group" style="flex:1;">
+                    <label for="item_type">Type</label>
+                    <select id="item_type" name="item_type">
+                        <option value="idea">Idea</option>
+                        <option value="critique">Critique</option>
+                        <option value="proposal">Proposal</option>
+                        <option value="result">Result</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:3;">
+                    <label for="title">Title (optional)</label>
+                    <input type="text" id="title" name="title" placeholder="Reply title">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="content">Content</label>
+                <textarea id="content" name="content" required placeholder="Write your reply..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Post Reply</button>
+        </form>
+    </div>
+</div>
+
+{% else %}
+<div class="alert alert-error">Thread not found.</div>
+{% endif %}
+{% endblock %}

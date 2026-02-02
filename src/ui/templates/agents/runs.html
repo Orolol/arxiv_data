@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Agent Runs - arXiv Research Workspace{% endblock %}
+{% block nav_agents %}active{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">Agent Runs</h1>
+    <a href="/ui/agents/new" class="btn btn-primary btn-sm">New Agent Run</a>
+</div>
+
+<div class="card mb-1">
+    <div class="card-body">
+        <div class="form-inline">
+            <a href="/ui/agents/runs" class="btn {% if not status_filter %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">All</a>
+            <a href="/ui/agents/runs?status=pending" class="btn {% if status_filter == 'pending' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Pending</a>
+            <a href="/ui/agents/runs?status=running" class="btn {% if status_filter == 'running' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Running</a>
+            <a href="/ui/agents/runs?status=completed" class="btn {% if status_filter == 'completed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Completed</a>
+            <a href="/ui/agents/runs?status=stopped" class="btn {% if status_filter == 'stopped' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Stopped</a>
+            <a href="/ui/agents/runs?status=failed" class="btn {% if status_filter == 'failed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Failed</a>
+            <span class="text-sm text-muted" style="align-self:center;">Total: {{ total }}</span>
+        </div>
+    </div>
+</div>
+
+<div id="agent-runs-list"
+     hx-get="/ui/partials/agent-runs-table?status={{ status_filter }}&limit={{ limit }}&offset={{ offset }}"
+     hx-trigger="every 5s"
+     hx-swap="innerHTML">
+{% include "partials/agent_runs_table.html" %}
+</div>
+
+{% if offset > 0 or runs|length >= limit %}
+<div class="mt-1" style="display:flex; gap:0.5rem;">
+    {% if offset > 0 %}
+    <a href="/ui/agents/runs?status={{ status_filter }}&limit={{ limit }}&offset={{ offset - limit }}" class="btn btn-secondary btn-sm">Previous</a>
+    {% endif %}
+    {% if runs|length >= limit %}
+    <a href="/ui/agents/runs?status={{ status_filter }}&limit={{ limit }}&offset={{ offset + limit }}" class="btn btn-secondary btn-sm">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

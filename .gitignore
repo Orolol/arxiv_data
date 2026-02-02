@@ -52,3 +52,9 @@ htmlcov/
 
 # Models cache
 .cache/
+
+# Node.js / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo

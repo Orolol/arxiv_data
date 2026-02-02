@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ node.name if node else 'Node Not Found' }} - Knowledge Graph{% endblock %}
+{% block nav_kg %}active{% endblock %}
+
+{% block content %}
+{% if node %}
+<h1 class="section-title">{{ node.name }}</h1>
+
+<div class="grid grid-3 mb-1">
+    <div class="card">
+        <div class="card-header">Node Details</div>
+        <div class="card-body">
+            <p><strong>ID:</strong> <span class="text-sm text-muted">{{ node.id }}</span></p>
+            <p><strong>Type:</strong> <span class="badge badge-kg-{{ node.node_type }}">{{ node.node_type }}</span></p>
+            {% if node.aliases %}
+            <p><strong>Aliases:</strong> {{ node.aliases|join(', ') }}</p>
+            {% endif %}
+            {% if node.cluster_id %}
+            <p><strong>Cluster:</strong> <a href="/ui/kg/clusters/{{ node.cluster_id }}">{{ node.cluster_id }}</a></p>
+            {% endif %}
+            {% if node.source_paper_ids %}
+            <p><strong>Source Papers:</strong></p>
+            <ul>
+                {% for pid in node.source_paper_ids %}
+                <li><a href="/ui/kb/paper/{{ pid }}">{{ pid }}</a></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% if node.properties %}
+            <p><strong>Properties:</strong></p>
+            <div class="text-sm">
+                {% for k, v in node.properties.items() %}
+                <p><em>{{ k }}:</em> {{ v }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="card" style="grid-column: span 2;">
+        <div class="card-header">Description</div>
+        <div class="card-body">
+            <p>{{ node.description }}</p>
+        </div>
+    </div>
+</div>
+
+<!-- Relationships -->
+{% if edges %}
+<div class="card mb-1">
+    <div class="card-header">Relationships ({{ edges|length }})</div>
+    <div class="card-body">
+        <table>
+            <thead>
+                <tr>
+                    <th>Direction</th>
+                    <th>Relation</th>
+                    <th>Connected Node</th>
+                    <th>Type</th>
+                    <th>Confidence</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for e in edges %}
+                <tr>
+                    {% if e.source_node_id == node.id %}
+                    <td>outgoing</td>
+                    <td><span class="badge badge-kg-edge">{{ e.relation_type }}</span></td>
+                    <td>
+                        {% set neighbor = neighbors_map.get(e.target_node_id) %}
+                        <a href="/ui/kg/nodes/{{ e.target_node_id }}">{{ neighbor.name if neighbor else e.target_node_id }}</a>
+                    </td>
+                    <td>{% if neighbor %}<span class="badge badge-kg-{{ neighbor.node_type }}">{{ neighbor.node_type }}</span>{% endif %}</td>
+                    {% else %}
+                    <td>incoming</td>
+                    <td><span class="badge badge-kg-edge">{{ e.relation_type }}</span></td>
+                    <td>
+                        {% set neighbor = neighbors_map.get(e.source_node_id) %}
+                        <a href="/ui/kg/nodes/{{ e.source_node_id }}">{{ neighbor.name if neighbor else e.source_node_id }}</a>
+                    </td>
+                    <td>{% if neighbor %}<span class="badge badge-kg-{{ neighbor.node_type }}">{{ neighbor.node_type }}</span>{% endif %}</td>
+                    {% endif %}
+                    <td>{{ "%.0f"|format(e.confidence * 100) }}%</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="card mb-1">
+    <div class="card-header">Relationships</div>
+    <div class="card-body">
+        <p class="text-muted text-sm">No relationships found for this node.</p>
+    </div>
+</div>
+{% endif %}
+
+{% else %}
+<div class="alert alert-error">Node not found.</div>
+{% endif %}
+{% endblock %}

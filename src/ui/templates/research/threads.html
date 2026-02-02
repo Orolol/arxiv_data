@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Research Threads - arXiv Research Workspace{% endblock %}
+{% block nav_research %}active{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">Research Threads</h1>
+    <a href="/ui/research/new" class="btn btn-primary">New Directive</a>
+</div>
+
+<div class="card mb-1">
+    <div class="card-body">
+        <div class="form-inline">
+            <a href="/ui/research/threads?sort=recent" class="btn {% if sort == 'recent' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Recent</a>
+            <a href="/ui/research/threads?sort=active" class="btn {% if sort == 'active' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Most Active</a>
+        </div>
+    </div>
+</div>
+
+{% if threads %}
+<div class="card">
+    <div class="card-body">
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Author</th>
+                    <th>Replies</th>
+                    <th>Last Activity</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for t in threads %}
+                {% set item = t.root_item if t.root_item is mapping else t['root_item'] %}
+                <tr>
+                    <td><a href="/ui/research/threads/{{ item.id }}">{{ item.title }}</a></td>
+                    <td><span class="badge badge-{{ item.item_type }}">{{ item.item_type }}</span></td>
+                    <td><span class="badge badge-{{ item.status }}">{{ item.status }}</span></td>
+                    <td class="text-sm">{{ item.author_agent_id }}</td>
+                    <td>{{ t.reply_count if t.reply_count is defined else t['reply_count'] }}</td>
+                    <td class="text-sm text-muted">{{ (t.last_activity if t.last_activity is defined else t['last_activity'])[:16] if (t.last_activity if t.last_activity is defined else t.get('last_activity')) else '-' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if offset > 0 or threads|length >= limit %}
+<div class="mt-1" style="display:flex; gap:0.5rem;">
+    {% if offset > 0 %}
+    <a href="/ui/research/threads?sort={{ sort }}&limit={{ limit }}&offset={{ offset - limit }}" class="btn btn-secondary btn-sm">Previous</a>
+    {% endif %}
+    {% if threads|length >= limit %}
+    <a href="/ui/research/threads?sort={{ sort }}&limit={{ limit }}&offset={{ offset + limit }}" class="btn btn-secondary btn-sm">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted">No research threads yet. <a href="/ui/research/new">Create a directive</a> to start.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Cluster: {{ cluster.name if cluster else 'Not Found' }} - Knowledge Graph{% endblock %}
+{% block nav_kg %}active{% endblock %}
+
+{% block content %}
+{% if cluster %}
+<h1 class="section-title">{{ cluster.name }}</h1>
+
+<div class="grid grid-3 mb-1">
+    <div class="card">
+        <div class="card-header">Cluster Info</div>
+        <div class="card-body">
+            <p><strong>ID:</strong> <span class="text-sm text-muted">{{ cluster.id }}</span></p>
+            <p><strong>Nodes:</strong> {{ cluster.node_count }}</p>
+            <p><strong>Papers:</strong> {{ cluster.paper_count }}</p>
+            {% if cluster.parent_cluster_id %}
+            <p><strong>Parent:</strong> <a href="/ui/kg/clusters/{{ cluster.parent_cluster_id }}">{{ cluster.parent_cluster_id }}</a></p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="card" style="grid-column: span 2;">
+        <div class="card-header">Description & Summary</div>
+        <div class="card-body">
+            {% if cluster.description %}<p>{{ cluster.description }}</p>{% endif %}
+            {% if cluster.summary %}<p class="mt-1"><strong>Summary:</strong> {{ cluster.summary }}</p>{% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Key Findings -->
+{% if cluster.key_findings %}
+<div class="card mb-1">
+    <div class="card-header">Key Findings</div>
+    <div class="card-body">
+        <ul>
+            {% for f in cluster.key_findings %}
+            <li>{{ f }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<!-- Open Questions -->
+{% if cluster.open_questions %}
+<div class="card mb-1">
+    <div class="card-header">Open Questions</div>
+    <div class="card-body">
+        <ul>
+            {% for q in cluster.open_questions %}
+            <li>{{ q }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<!-- Sub-clusters -->
+{% if subclusters %}
+<div class="card mb-1">
+    <div class="card-header">Sub-clusters ({{ subclusters|length }})</div>
+    <div class="card-body">
+        <table>
+            <thead><tr><th>Name</th><th>Nodes</th><th>Papers</th></tr></thead>
+            <tbody>
+            {% for sc in subclusters %}
+            <tr>
+                <td><a href="/ui/kg/clusters/{{ sc.id }}">{{ sc.name }}</a></td>
+                <td>{{ sc.node_count }}</td>
+                <td>{{ sc.paper_count }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Member Nodes -->
+<div class="card mb-1">
+    <div class="card-header">Member Nodes ({{ nodes|length }})</div>
+    <div class="card-body">
+        {% if nodes %}
+        <table>
+            <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
+            <tbody>
+            {% for n in nodes %}
+            <tr>
+                <td><a href="/ui/kg/nodes/{{ n.id }}">{{ n.name }}</a></td>
+                <td><span class="badge badge-kg-{{ n.node_type }}">{{ n.node_type }}</span></td>
+                <td class="truncate" style="max-width:400px;">{{ n.description[:120] }}{% if n.description|length > 120 %}...{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted text-sm">No nodes in this cluster.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% else %}
+<div class="alert alert-error">Cluster not found.</div>
+{% endif %}
+{% endblock %}

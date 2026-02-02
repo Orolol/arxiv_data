@@ -1,0 +1,284 @@
+openapi: "3.1.0"
+info:
+  title: Job Tracking API
+  version: "1.0.0"
+  description: New and modified endpoints for job tracking & management
+
+paths:
+  /jobs:
+    get:
+      summary: List all jobs (active + recent history)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [queued, running, paused, completed, failed, cancelled, stalled]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: since
+          in: query
+          description: ISO datetime filter
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+                  total:
+                    type: integer
+
+    post:
+      summary: Create and queue a new job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+      responses:
+        "201":
+          description: Job created and queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{jobId}:
+    get:
+      summary: Get job details with operations
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Job not found
+
+  /jobs/{jobId}/pause:
+    post:
+      summary: Pause a running job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "409":
+          description: Job not in a pausable state
+
+  /jobs/{jobId}/resume:
+    post:
+      summary: Resume a paused job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "409":
+          description: Job not paused
+
+  /jobs/{jobId}/cancel:
+    post:
+      summary: Cancel a running, paused, or queued job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "409":
+          description: Job not in a cancellable state
+
+  /jobs/queue/reorder:
+    put:
+      summary: Reorder queued jobs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                job_ids:
+                  type: array
+                  items:
+                    type: string
+                  description: Ordered list of queued job IDs (new order)
+              required:
+                - job_ids
+      responses:
+        "200":
+          description: Queue reordered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queue:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+
+  # Keep existing endpoints for backwards compatibility during migration
+  /pipeline/active:
+    get:
+      summary: "[DEPRECATED] Use GET /jobs instead"
+      deprecated: true
+      responses:
+        "200":
+          description: Redirects to /jobs?status=running
+
+components:
+  schemas:
+    CreateJobRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Human-readable job name
+        operations:
+          type: array
+          items:
+            type: string
+            enum: [sync, extract, embed, kg_extract, cluster]
+          minItems: 1
+        config:
+          type: object
+          properties:
+            batch_size:
+              type: integer
+              default: 500
+              minimum: 1
+              maximum: 10000
+            sync_days:
+              type: integer
+              default: 7
+            date_from:
+              type: string
+              description: ISO date for date-range sync
+            date_to:
+              type: string
+              description: ISO date for date-range sync
+      required:
+        - operations
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, paused, completed, failed, cancelled, stalled]
+        operations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Operation"
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        queue_position:
+          type: integer
+          nullable: true
+        config:
+          type: object
+
+    Operation:
+      type: object
+      properties:
+        id:
+          type: integer
+        job_id:
+          type: string
+        name:
+          type: string
+          enum: [sync, extract, embed, kg_extract, cluster]
+        status:
+          type: string
+          enum: [pending, running, completed, failed, stalled]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total:
+          type: integer
+        processed:
+          type: integer
+        errors:
+          type: integer
+        error_message:
+          type: string
+          nullable: true
+        throughput:
+          type: number
+          nullable: true
+          description: Items per second (EWMA)
+        eta_seconds:
+          type: number
+          nullable: true
+          description: Estimated seconds remaining
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true

@@ -18,6 +18,14 @@ _db: Optional[Database] = None
 _embedder: Optional[Embedder] = None
 _vector_store: Optional[VectorStore] = None
 
+from src.services.kg_service import KGService
+from src.services.cluster_service import ClusterService
+from src.services.gap_detector import GapDetector
+
+_kg_service: Optional[KGService] = None
+_cluster_service: Optional[ClusterService] = None
+_gap_detector: Optional[GapDetector] = None
+
 
 def get_db() -> Database:
     global _db
@@ -40,6 +48,27 @@ def get_vector_store() -> VectorStore:
     return _vector_store
 
 
+def get_kg_service() -> KGService:
+    global _kg_service
+    if _kg_service is None:
+        _kg_service = KGService(get_db(), get_vector_store(), get_embedder())
+    return _kg_service
+
+
+def get_cluster_service() -> ClusterService:
+    global _cluster_service
+    if _cluster_service is None:
+        _cluster_service = ClusterService(get_db(), get_vector_store(), embedder=get_embedder())
+    return _cluster_service
+
+
+def get_gap_detector() -> GapDetector:
+    global _gap_detector
+    if _gap_detector is None:
+        _gap_detector = GapDetector(get_db(), get_embedder(), get_vector_store())
+    return _gap_detector
+
+
 @mcp.tool()
 def search_papers(
     query: str,
@@ -58,6 +87,7 @@ def search_papers(
         Formatted list of matching papers with titles, abstracts, and arXiv IDs
     """
     embedder = get_embedder()
+    db = get_db()
     category_list = categories.split(",") if categories else None
 
     results = embedder.search(
@@ -80,6 +110,13 @@ def search_papers(
 - Relevance: {r['score']:.3f}
 - Excerpt: {r['content'][:300]}...
 """)
+
+    # Add completeness indicator
+    stats = db.get_stats()
+    total = stats["total_papers"]
+    extracted = stats["by_extraction_status"].get("completed", 0)
+    embedded = stats["by_embedding_status"].get("completed", 0)
+    output.append(f"\n---\n*Completeness: {extracted}/{total} papers extracted ({round(extracted/total*100,1) if total else 0}%), {embedded}/{total} embedded ({round(embedded/total*100,1) if total else 0}%)*")
 
     return "\n---\n".join(output)
 
@@ -795,6 +832,1088 @@ def advanced_search(
 """)
 
     return "\n---\n".join(output)
+
+
+@mcp.tool()
+def run_pipeline(
+    operations: str = "sync,extract,embed",
+    sync_days: int = 7,
+    extract_limit: int = 100,
+    embed_limit: int = 100
+) -> str:
+    """
+    Run the knowledge base pipeline (sync, extract, embed).
+
+    This orchestrates the full pipeline to fetch papers from arXiv,
+    extract text from PDFs, and generate embeddings.
+
+    Args:
+        operations: Comma-separated operations to run (default: "sync,extract,embed")
+        sync_days: Days to look back for sync operation (default: 7)
+        extract_limit: Maximum papers to extract (default: 100)
+        embed_limit: Maximum papers to embed (default: 100)
+
+    Returns:
+        Pipeline completion summary
+    """
+    from src.services.pipeline_service import PipelineService
+
+    db = get_db()
+    service = PipelineService(db)
+    ops = [o.strip() for o in operations.split(",")]
+
+    result = service.run(ops, sync_days, extract_limit, embed_limit)
+
+    # Format output
+    status = result.get("status", "unknown")
+    operations_summary = []
+
+    for op in result.get("operations", []):
+        op_name = op.get("name")
+        op_status = op.get("status")
+        processed = op.get("processed", 0)
+        total = op.get("total", 0)
+        errors = op.get("errors", 0)
+
+        operations_summary.append(
+            f"- {op_name}: {op_status} ({processed}/{total} processed, {errors} errors)"
+        )
+
+    output = f"""
+# Pipeline Completed
+
+**Pipeline ID:** {service.pipeline_id}
+**Status:** {status}
+
+## Operations
+{chr(10).join(operations_summary)}
+"""
+
+    if result.get("error"):
+        output += f"\n**Error:** {result['error']}\n"
+
+    return output
+
+
+# ======================================
+# Research Room Tools
+# ======================================
+
+@mcp.tool()
+def create_research_item(agent_id: str, item_type: str, title: str, content: str,
+                         parent_id: Optional[str] = None, tags: Optional[str] = None,
+                         referenced_papers: Optional[str] = None) -> str:
+    """Create a new research item (idea, critique, proposal, result, directive)."""
+    from src.services.research_service import ResearchService
+    db = get_db()
+    service = ResearchService(db)
+    tags_list = [t.strip() for t in tags.split(",")] if tags else None
+    papers_list = [p.strip() for p in referenced_papers.split(",")] if referenced_papers else None
+    result = service.create_item(agent_id=agent_id, item_type=item_type, title=title,
+                                  content=content, parent_id=parent_id, tags=tags_list,
+                                  referenced_papers=papers_list)
+    item = result["item"]
+    similar = result["similar_items"]
+    output = f"Created {item.item_type}: {item.title} (ID: {item.id})\n"
+    if similar:
+        output += "\nSimilar existing items:\n"
+        for s in similar[:3]:
+            output += f"- {s['id']}: {s['content'][:100]}... (score: {s['score']:.3f})\n"
+    return output
+
+
+@mcp.tool()
+def search_research_room(query: str, item_types: Optional[str] = None, limit: int = 10) -> str:
+    """Semantic search over research room content."""
+    from src.services.research_service import ResearchService
+    db = get_db()
+    service = ResearchService(db)
+    types_list = [t.strip() for t in item_types.split(",")] if item_types else None
+    results = service.search(query=query, item_types=types_list, limit=limit)
+    if not results:
+        return "No research items found."
+    output = [f"Research room results for '{query}':\n"]
+    for r in results:
+        item = r["item"]
+        output.append(f"**{item.title}** ({item.item_type})\n- ID: {item.id}\n- By: {item.author_agent_id}\n- Score: {r['score']:.3f}\n- {item.content[:200]}...\n")
+    return "\n---\n".join(output)
+
+
+@mcp.tool()
+def get_research_thread(item_id: str) -> str:
+    """Get a full discussion thread."""
+    from src.services.research_service import ResearchService
+    db = get_db()
+    service = ResearchService(db)
+    thread = service.get_thread(item_id)
+    if not thread:
+        return f"Thread not found: {item_id}"
+    output = []
+    for item in thread:
+        depth = item.path.count("/")
+        indent = "  " * depth
+        output.append(f"{indent}**{item.title}** ({item.item_type} by {item.author_agent_id})\n{indent}{item.content[:300]}...\n")
+    return "\n".join(output)
+
+
+@mcp.tool()
+def list_research_threads(limit: int = 20, sort: str = "recent") -> str:
+    """List root-level research threads."""
+    from src.services.research_service import ResearchService
+    db = get_db()
+    service = ResearchService(db)
+    threads = service.list_threads(limit=limit, sort=sort)
+    if not threads:
+        return "No research threads found."
+    output = ["Research threads:\n"]
+    for t in threads:
+        item = t["root_item"]
+        output.append(f"**{item.title}** ({item.item_type})\n- ID: {item.id}\n- Replies: {t['reply_count']}\n- Last activity: {t['last_activity']}\n")
+    return "\n---\n".join(output)
+
+
+@mcp.tool()
+def update_research_item(item_id: str, status: Optional[str] = None, tags: Optional[str] = None) -> str:
+    """Update a research item's status or tags."""
+    from src.services.research_service import ResearchService
+    db = get_db()
+    service = ResearchService(db)
+    tags_list = [t.strip() for t in tags.split(",")] if tags else None
+    item = service.update_item(item_id, status=status, tags=tags_list)
+    if not item:
+        return f"Item not found: {item_id}"
+    return f"Updated {item.id}: status={item.status}, tags={item.tags}"
+
+
+# ======================================
+# Experiment Tools
+# ======================================
+
+@mcp.tool()
+def create_experiment(agent_id: str, proposal_item_id: str, hypothesis: str,
+                      methodology: str, config: Optional[str] = None) -> str:
+    """Create a new experiment linked to a research proposal.
+
+    Args:
+        agent_id: ID of the agent creating the experiment
+        proposal_item_id: ID of the proposal research item
+        hypothesis: The hypothesis to test
+        methodology: Description of the experimental methodology
+        config: Optional JSON string of experiment configuration
+
+    Returns:
+        Created experiment details
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    config_dict = json.loads(config) if config else None
+    try:
+        experiment = service.create_experiment(agent_id=agent_id, proposal_item_id=proposal_item_id,
+                                               hypothesis=hypothesis, methodology=methodology,
+                                               config=config_dict)
+        return f"Created experiment {experiment.id} (state: {experiment.state})\nHypothesis: {experiment.hypothesis}"
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def claim_experiment(experiment_id: str, agent_id: str) -> str:
+    """Claim an experiment for execution.
+
+    Args:
+        experiment_id: ID of the experiment to claim
+        agent_id: ID of the agent claiming the experiment
+
+    Returns:
+        Updated experiment details
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    try:
+        experiment = service.claim_experiment(experiment_id, agent_id)
+        return f"Claimed experiment {experiment.id} (state: {experiment.state}, claimed by: {experiment.claimed_by_agent_id})"
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def start_experiment(experiment_id: str, agent_id: str) -> str:
+    """Start a claimed experiment.
+
+    Args:
+        experiment_id: ID of the experiment to start
+        agent_id: ID of the agent starting the experiment
+
+    Returns:
+        Updated experiment details
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    try:
+        experiment = service.start_experiment(experiment_id, agent_id)
+        return f"Started experiment {experiment.id} (state: {experiment.state}, started at: {experiment.started_at})"
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def complete_experiment(experiment_id: str, agent_id: str, results_data: str,
+                        conclusions: str) -> str:
+    """Complete an experiment with results and conclusions.
+
+    Args:
+        experiment_id: ID of the experiment to complete
+        agent_id: ID of the agent completing the experiment
+        results_data: JSON string of results data
+        conclusions: Text conclusions from the experiment
+
+    Returns:
+        Completed experiment details
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    try:
+        results = json.loads(results_data)
+        experiment = service.complete_experiment(experiment_id, agent_id, results, conclusions)
+        return (f"Completed experiment {experiment.id} (state: {experiment.state})\n"
+                f"Result item: {experiment.result_item_id}\nConclusions: {experiment.conclusions}")
+    except (ValueError, json.JSONDecodeError) as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def fail_experiment(experiment_id: str, agent_id: str, error_message: str) -> str:
+    """Mark an experiment as failed.
+
+    Args:
+        experiment_id: ID of the experiment that failed
+        agent_id: ID of the agent reporting the failure
+        error_message: Description of the failure
+
+    Returns:
+        Updated experiment details
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    try:
+        experiment = service.fail_experiment(experiment_id, agent_id, error_message)
+        return f"Experiment {experiment.id} marked as failed (state: {experiment.state})"
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def list_experiments(state: Optional[str] = None, agent_id: Optional[str] = None,
+                     limit: int = 20) -> str:
+    """List experiments with optional filters.
+
+    Args:
+        state: Filter by state (proposed, claimed, in_progress, completed, failed)
+        agent_id: Filter by claiming agent ID
+        limit: Maximum results (default: 20)
+
+    Returns:
+        List of experiments
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    experiments, total = service.list_experiments(state=state, agent_id=agent_id, limit=limit)
+    if not experiments:
+        return "No experiments found."
+    output = [f"Experiments ({total} total):\n"]
+    for exp in experiments:
+        output.append(
+            f"**{exp.id}** [{exp.state}]\n"
+            f"- Hypothesis: {exp.hypothesis[:100]}...\n"
+            f"- Claimed by: {exp.claimed_by_agent_id or 'unclaimed'}\n"
+            f"- Created: {exp.created_at}\n"
+        )
+    return "\n---\n".join(output)
+
+
+@mcp.tool()
+def get_experiment_details(experiment_id: str) -> str:
+    """Get experiment details with full state history.
+
+    Args:
+        experiment_id: ID of the experiment
+
+    Returns:
+        Experiment details and state transition history
+    """
+    from src.services.experiment_service import ExperimentService
+    from src.services.research_service import ResearchService
+    db = get_db()
+    rs = ResearchService(db)
+    service = ExperimentService(db, rs)
+    result = service.get_experiment_with_history(experiment_id)
+    if not result:
+        return f"Experiment not found: {experiment_id}"
+    exp = result["experiment"]
+    history = result["state_history"]
+    output = (
+        f"# Experiment: {exp.id}\n\n"
+        f"**State:** {exp.state}\n"
+        f"**Hypothesis:** {exp.hypothesis}\n"
+        f"**Methodology:** {exp.methodology}\n"
+        f"**Claimed by:** {exp.claimed_by_agent_id or 'unclaimed'}\n"
+        f"**Proposal:** {exp.proposal_item_id}\n"
+        f"**Result item:** {exp.result_item_id or 'N/A'}\n"
+        f"**Created:** {exp.created_at}\n"
+        f"**Started:** {exp.started_at or 'N/A'}\n"
+        f"**Completed:** {exp.completed_at or 'N/A'}\n"
+    )
+    if exp.conclusions:
+        output += f"\n**Conclusions:** {exp.conclusions}\n"
+    if history:
+        output += "\n## State History\n"
+        for log in history:
+            output += f"- {log.from_state or 'none'} -> {log.to_state} (by {log.agent_id}, {log.timestamp})\n"
+    return output
+
+
+# ======================================
+# Knowledge Graph Tools
+# ======================================
+
+
+@mcp.tool()
+def explore_domain(topic: str, limit: int = 5) -> str:
+    """
+    Explore a research domain by searching clusters and knowledge graph nodes.
+
+    Args:
+        topic: The research topic or domain to explore.
+        limit: Maximum number of clusters and methods to return (default 5).
+
+    Returns:
+        Markdown-formatted overview with cluster summaries, key methods,
+        open questions, and gap count.
+    """
+    embedder = get_embedder()
+    vs = get_vector_store()
+    kg = get_kg_service()
+    gap_det = get_gap_detector()
+
+    # Search clusters
+    query_embedding = embedder.embed_query(topic)
+    clusters = vs.search_kg_clusters(query_embedding, limit=limit)
+
+    # Search method nodes
+    methods = kg.search_nodes(topic, node_types=["method"], limit=limit)
+
+    # Find gaps
+    gaps = gap_det.find_gaps(topic=topic)
+
+    output = f"# Domain Exploration: {topic}\n\n"
+
+    # Clusters
+    output += "## Research Clusters\n\n"
+    if clusters:
+        for c in clusters:
+            output += f"### {c['name']}\n"
+            if c.get("summary"):
+                output += f"{c['summary']}\n\n"
+    else:
+        output += "_No clusters found for this topic._\n\n"
+
+    # Key methods
+    output += "## Key Methods\n\n"
+    if methods:
+        for m in methods:
+            output += f"- **{m['name']}** ({m.get('node_type', 'method')}): {m.get('description', 'N/A')}\n"
+    else:
+        output += "_No methods found._\n"
+    output += "\n"
+
+    # Open questions from clusters
+    output += "## Open Questions\n\n"
+    has_questions = False
+    for c in clusters:
+        # Fetch full cluster from DB if it has open_questions
+        cluster_obj = get_db().get_kg_cluster(c["id"]) if c.get("id") else None
+        if cluster_obj and cluster_obj.open_questions:
+            has_questions = True
+            for q in cluster_obj.open_questions:
+                output += f"- {q}\n"
+    if not has_questions:
+        output += "_No open questions found._\n"
+    output += "\n"
+
+    # Gap count
+    output += f"## Research Gaps\n\n**{len(gaps)}** gaps detected for this topic.\n"
+
+    return output
+
+
+@mcp.tool()
+def get_research_landscape(topic: str) -> str:
+    """
+    Get a comprehensive research landscape for a topic including clusters,
+    key methods, key results, and research gaps.
+
+    Args:
+        topic: The research topic to analyze.
+
+    Returns:
+        Markdown-formatted comprehensive landscape report.
+    """
+    embedder = get_embedder()
+    vs = get_vector_store()
+    kg = get_kg_service()
+    gap_det = get_gap_detector()
+
+    query_embedding = embedder.embed_query(topic)
+    clusters = vs.search_kg_clusters(query_embedding, limit=10)
+    methods = kg.search_nodes(topic, node_types=["method"], limit=10)
+    results = kg.search_nodes(topic, node_types=["result"], limit=10)
+    gaps = gap_det.find_gaps(topic=topic)
+
+    output = f"# Research Landscape: {topic}\n\n"
+
+    # Clusters
+    output += "## Research Clusters\n\n"
+    if clusters:
+        for c in clusters:
+            output += f"### {c['name']}\n"
+            if c.get("summary"):
+                output += f"{c['summary']}\n"
+            cluster_obj = get_db().get_kg_cluster(c["id"]) if c.get("id") else None
+            if cluster_obj:
+                if cluster_obj.key_findings:
+                    output += "\n**Key Findings:**\n"
+                    for f in cluster_obj.key_findings:
+                        output += f"- {f}\n"
+                if cluster_obj.open_questions:
+                    output += "\n**Open Questions:**\n"
+                    for q in cluster_obj.open_questions:
+                        output += f"- {q}\n"
+            output += "\n"
+    else:
+        output += "_No clusters found._\n\n"
+
+    # Key methods
+    output += "## Key Methods\n\n"
+    if methods:
+        for m in methods:
+            output += f"- **{m['name']}**: {m.get('description', 'N/A')}\n"
+    else:
+        output += "_No methods found._\n"
+    output += "\n"
+
+    # Key results
+    output += "## Key Results\n\n"
+    if results:
+        for r in results:
+            output += f"- **{r['name']}**: {r.get('description', 'N/A')}\n"
+    else:
+        output += "_No results found._\n"
+    output += "\n"
+
+    # Gaps
+    output += "## Research Gaps\n\n"
+    if gaps:
+        for g in gaps:
+            output += f"- **{g.get('type', 'unknown')}**: {g.get('description', 'N/A')}\n"
+    else:
+        output += "_No gaps detected._\n"
+
+    return output
+
+
+@mcp.tool()
+def get_knowledge_node(node_id: str) -> str:
+    """
+    Get detailed information about a knowledge graph node including its edges
+    and neighbor nodes.
+
+    Args:
+        node_id: The unique identifier of the knowledge graph node.
+
+    Returns:
+        Markdown-formatted node details with name, type, description, aliases,
+        source papers, and all edges with neighbor information.
+    """
+    kg = get_kg_service()
+    result = kg.get_node_with_relations(node_id)
+
+    if not result:
+        return f"Node `{node_id}` not found."
+
+    node = result["node"]
+    edges = result["edges"]
+    neighbors = result["neighbors"]
+
+    neighbor_map = {n.id: n for n in neighbors}
+
+    output = f"# {node.name}\n\n"
+    output += f"- **Type:** {node.node_type}\n"
+    output += f"- **ID:** {node.id}\n"
+    output += f"- **Description:** {node.description}\n"
+
+    if node.aliases:
+        output += f"- **Aliases:** {', '.join(node.aliases)}\n"
+
+    if node.source_paper_ids:
+        output += f"- **Source Papers:** {', '.join(node.source_paper_ids)}\n"
+
+    if node.properties:
+        output += f"- **Properties:** {json.dumps(node.properties, indent=2)}\n"
+
+    output += "\n## Edges\n\n"
+    if edges:
+        for edge in edges:
+            if edge.source_node_id == node_id:
+                target = neighbor_map.get(edge.target_node_id)
+                target_name = target.name if target else edge.target_node_id
+                output += f"- **{edge.relation_type}** -> {target_name} (confidence: {edge.confidence:.2f})\n"
+                if edge.description:
+                    output += f"  _{edge.description}_\n"
+            else:
+                source = neighbor_map.get(edge.source_node_id)
+                source_name = source.name if source else edge.source_node_id
+                output += f"- {source_name} **{edge.relation_type}** -> this node (confidence: {edge.confidence:.2f})\n"
+                if edge.description:
+                    output += f"  _{edge.description}_\n"
+    else:
+        output += "_No edges found._\n"
+
+    return output
+
+
+@mcp.tool()
+def traverse_graph(
+    start_node_id: str,
+    relation_types: Optional[str] = None,
+    max_depth: int = 2
+) -> str:
+    """
+    Traverse the knowledge graph starting from a node, following edges up to a
+    given depth.
+
+    Args:
+        start_node_id: The ID of the node to start traversal from.
+        relation_types: Optional comma-separated relation types to filter
+            (e.g. "IMPROVES,USES,EXTENDS"). If None, all relation types are followed.
+        max_depth: Maximum traversal depth (default 2).
+
+    Returns:
+        Markdown-formatted traversal results showing connected nodes at each depth
+        level and the edges between them.
+    """
+    kg = get_kg_service()
+
+    parsed_types = None
+    if relation_types:
+        parsed_types = [t.strip() for t in relation_types.split(",") if t.strip()]
+
+    result = kg.traverse(start_node_id, relation_types=parsed_types, max_depth=max_depth)
+    nodes = result.get("nodes", [])
+    edges = result.get("edges", [])
+
+    if not nodes:
+        return f"No nodes found starting from `{start_node_id}`."
+
+    # Group nodes by depth
+    by_depth: dict[int, list] = {}
+    node_map: dict[str, str] = {}
+    for item in nodes:
+        d = item["depth"]
+        n = item["node"]
+        by_depth.setdefault(d, []).append(n)
+        node_map[n.id] = n.name
+
+    output = f"# Graph Traversal from `{start_node_id}`\n\n"
+
+    for depth in sorted(by_depth.keys()):
+        output += f"## Depth {depth}\n\n"
+        for n in by_depth[depth]:
+            output += f"- **{n.name}** ({n.node_type}) - {n.description[:100] if n.description else 'N/A'}\n"
+        output += "\n"
+
+    output += "## Edges\n\n"
+    if edges:
+        for edge in edges:
+            src = node_map.get(edge.source_node_id, edge.source_node_id)
+            tgt = node_map.get(edge.target_node_id, edge.target_node_id)
+            output += f"- {src} **{edge.relation_type}** -> {tgt} (confidence: {edge.confidence:.2f})\n"
+    else:
+        output += "_No edges in traversal._\n"
+
+    return output
+
+
+@mcp.tool()
+def find_gaps(
+    topic: Optional[str] = None,
+    gap_types: Optional[str] = None
+) -> str:
+    """
+    Detect research gaps in the knowledge graph.
+
+    Args:
+        topic: Optional topic to focus gap detection on.
+        gap_types: Optional comma-separated gap types to detect. Options:
+            combination, scaling, contradiction, stale_direction.
+            If None, all types are detected.
+
+    Returns:
+        Markdown-formatted list of detected gaps with type, description,
+        evidence, and related nodes.
+    """
+    gap_det = get_gap_detector()
+
+    parsed_types = None
+    if gap_types:
+        parsed_types = [t.strip() for t in gap_types.split(",") if t.strip()]
+
+    gaps = gap_det.find_gaps(topic=topic, gap_types=parsed_types)
+
+    if not gaps:
+        return "No research gaps detected" + (f" for topic '{topic}'" if topic else "") + "."
+
+    output = "# Research Gaps\n\n"
+    if topic:
+        output += f"**Topic:** {topic}\n\n"
+
+    for i, gap in enumerate(gaps, 1):
+        output += f"## Gap {i}: {gap.get('type', 'unknown')}\n\n"
+        output += f"**Description:** {gap.get('description', 'N/A')}\n\n"
+        if gap.get("evidence"):
+            output += f"**Evidence:** {gap['evidence']}\n\n"
+        if gap.get("related_nodes"):
+            output += "**Related Nodes:**\n"
+            for rn in gap["related_nodes"]:
+                if isinstance(rn, dict):
+                    output += f"- {rn.get('name', rn.get('id', 'unknown'))}\n"
+                else:
+                    output += f"- {rn}\n"
+            output += "\n"
+
+    return output
+
+
+@mcp.tool()
+def compare_methods(method_ids: str) -> str:
+    """
+    Compare multiple methods from the knowledge graph side by side.
+
+    Args:
+        method_ids: Comma-separated list of method node IDs to compare.
+
+    Returns:
+        Markdown-formatted comparison table showing each method's description,
+        relationships (what it IMPROVES, USES, etc.), and connected results.
+    """
+    kg = get_kg_service()
+    ids = [mid.strip() for mid in method_ids.split(",") if mid.strip()]
+
+    if len(ids) < 2:
+        return "Please provide at least 2 comma-separated method IDs to compare."
+
+    methods_data = []
+    for mid in ids:
+        data = kg.get_node_with_relations(mid)
+        if data:
+            methods_data.append(data)
+
+    if not methods_data:
+        return "None of the provided method IDs were found."
+
+    output = "# Method Comparison\n\n"
+
+    for data in methods_data:
+        node = data["node"]
+        edges = data["edges"]
+        neighbors = {n.id: n for n in data["neighbors"]}
+
+        output += f"## {node.name}\n\n"
+        output += f"**Description:** {node.description}\n\n"
+
+        if node.aliases:
+            output += f"**Aliases:** {', '.join(node.aliases)}\n\n"
+
+        # Group edges by relation type
+        edge_groups: dict[str, list[str]] = {}
+        for edge in edges:
+            if edge.source_node_id == node.id:
+                target = neighbors.get(edge.target_node_id)
+                target_name = target.name if target else edge.target_node_id
+                edge_groups.setdefault(edge.relation_type, []).append(target_name)
+            else:
+                source = neighbors.get(edge.source_node_id)
+                source_name = source.name if source else edge.source_node_id
+                edge_groups.setdefault(f"(incoming) {edge.relation_type}", []).append(source_name)
+
+        if edge_groups:
+            output += "**Relationships:**\n"
+            for rel_type, targets in edge_groups.items():
+                output += f"- {rel_type}: {', '.join(targets)}\n"
+            output += "\n"
+
+        # Show connected results
+        result_nodes = [n for n in data["neighbors"] if n.node_type == "result"]
+        if result_nodes:
+            output += "**Connected Results:**\n"
+            for r in result_nodes:
+                output += f"- {r.name}: {r.description[:100] if r.description else 'N/A'}\n"
+            output += "\n"
+
+        output += "---\n\n"
+
+    return output
+
+
+@mcp.tool()
+def get_evidence(node_id: str) -> str:
+    """
+    Get source papers and related text chunks for a knowledge graph node.
+
+    Args:
+        node_id: The unique identifier of the knowledge graph node.
+
+    Returns:
+        Markdown-formatted list of source papers with their details and
+        relevant text chunks that support this node.
+    """
+    db = get_db()
+    node = db.get_kg_node(node_id)
+
+    if not node:
+        return f"Node `{node_id}` not found."
+
+    output = f"# Evidence for: {node.name}\n\n"
+    output += f"**Type:** {node.node_type}\n"
+    output += f"**Description:** {node.description}\n\n"
+
+    if not node.source_paper_ids:
+        output += "_No source papers linked to this node._\n"
+        return output
+
+    output += "## Source Papers\n\n"
+    for paper_id in node.source_paper_ids:
+        paper = db.get_paper(paper_id)
+        if paper:
+            output += f"### {paper.title or paper_id}\n\n"
+            if paper.authors:
+                output += f"**Authors:** {', '.join(paper.authors[:5])}"
+                if len(paper.authors) > 5:
+                    output += f" _and {len(paper.authors) - 5} more_"
+                output += "\n"
+            if paper.published:
+                output += f"**Published:** {paper.published}\n"
+            if paper.abstract:
+                output += f"\n**Abstract:** {paper.abstract[:300]}{'...' if paper.abstract and len(paper.abstract) > 300 else ''}\n"
+            output += "\n"
+
+            # Get chunks from this paper related to the node
+            chunks = db.get_chunks_by_paper(paper_id)
+            if chunks:
+                relevant = []
+                node_terms = [node.name.lower()] + [a.lower() for a in node.aliases]
+                for chunk in chunks:
+                    text_lower = chunk.text.lower() if chunk.text else ""
+                    if any(term in text_lower for term in node_terms):
+                        relevant.append(chunk)
+
+                if relevant:
+                    output += f"**Relevant Chunks ({len(relevant)}):**\n\n"
+                    for chunk in relevant[:5]:
+                        text_preview = chunk.text[:200] if chunk.text else "N/A"
+                        output += f"> {text_preview}{'...' if chunk.text and len(chunk.text) > 200 else ''}\n\n"
+        else:
+            output += f"### Paper {paper_id}\n\n_Paper not found in database._\n\n"
+
+    return output
+
+
+# ======================================
+# Agent Run Tools
+# ======================================
+
+
+@mcp.tool()
+def start_agent_run(agent_id: str, directive: str, step_budget: int = 20,
+                    token_budget: int = 100000, config: Optional[str] = None) -> str:
+    """Start a new autonomous research agent run.
+
+    Args:
+        agent_id: ID of the agent to run
+        directive: High-level research directive
+        step_budget: Maximum loop iterations (default: 20)
+        token_budget: Maximum tokens (default: 100000)
+        config: Optional JSON config string (model, similarity_threshold, exploration_breadth, focus_areas)
+
+    Returns:
+        Run ID and status
+    """
+    from src.services.agent_service import AgentService
+    db = get_db()
+    service = AgentService(db)
+    config_dict = json.loads(config) if config else None
+    try:
+        run = service.create_run(agent_id=agent_id, directive=directive,
+                                 step_budget=step_budget, token_budget=token_budget,
+                                 config=config_dict)
+        return (f"Created agent run: {run['id']}\n"
+                f"Status: {run['status']}\n"
+                f"Agent: {agent_id}\n"
+                f"Directive: {directive}\n"
+                f"Budget: {step_budget} steps / {token_budget} tokens\n\n"
+                f"Note: Run is in 'pending' state. Use the API POST /agents/runs to start with auto-execution, "
+                f"or use the CLI with --wait flag.")
+    except Exception as e:
+        return f"Error creating agent run: {e}"
+
+
+@mcp.tool()
+def stop_agent_run(run_id: str) -> str:
+    """Stop a running agent.
+
+    Args:
+        run_id: ID of the agent run to stop
+
+    Returns:
+        Final status and summary
+    """
+    from src.services.agent_service import AgentService
+    db = get_db()
+    service = AgentService(db)
+    try:
+        result = service.stop_run(run_id)
+        if result:
+            return (f"Stopped run: {result['id']}\n"
+                    f"Status: {result['status']}\n"
+                    f"Steps completed: {result['steps_taken']}/{result['step_budget']}\n"
+                    f"Summary: {result.get('summary', 'N/A')}")
+        return f"Run not found: {run_id}"
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@mcp.tool()
+def get_agent_run_status(run_id: str) -> str:
+    """Get current status of an agent run.
+
+    Args:
+        run_id: ID of the agent run
+
+    Returns:
+        Run details with step log
+    """
+    from src.services.agent_service import AgentService
+    db = get_db()
+    service = AgentService(db)
+    run = service.get_run(run_id)
+    if not run:
+        return f"Run not found: {run_id}"
+
+    log = run.pop("log", [])
+    output = (
+        f"# Agent Run: {run['id']}\n\n"
+        f"**Agent:** {run['agent_id']}\n"
+        f"**Status:** {run['status']}\n"
+        f"**Directive:** {run['directive']}\n"
+        f"**Steps:** {run['steps_taken']}/{run['step_budget']}\n"
+        f"**Tokens:** {run['tokens_used']}/{run['token_budget']}\n"
+        f"**Items created:** {len(run.get('items_created', []))}\n"
+        f"**Experiments:** {len(run.get('experiments_created', []))}\n"
+    )
+    if run.get("error_message"):
+        output += f"**Error:** {run['error_message']}\n"
+    if run.get("summary"):
+        output += f"\n**Summary:** {run['summary']}\n"
+
+    if log:
+        output += "\n## Step Log\n\n"
+        for entry in log:
+            output += (f"- Step {entry['step_number']} [{entry['phase']}] "
+                       f"{entry['action_type']}: {entry.get('output_summary', '')[:150]}\n")
+
+    return output
+
+
+@mcp.tool()
+def list_agent_runs(agent_id: Optional[str] = None, status: Optional[str] = None,
+                    limit: int = 20) -> str:
+    """List agent runs.
+
+    Args:
+        agent_id: Optional filter by agent ID
+        status: Optional filter by status (pending, running, completed, stopped, failed)
+        limit: Maximum results (default: 20)
+
+    Returns:
+        Formatted list of runs
+    """
+    from src.services.agent_service import AgentService
+    db = get_db()
+    service = AgentService(db)
+    runs, total = service.list_runs(agent_id=agent_id, status=status, limit=limit)
+
+    if not runs:
+        return "No agent runs found."
+
+    output = [f"Agent Runs ({total} total):\n"]
+    for r in runs:
+        output.append(
+            f"**{r['id']}** [{r['status']}]\n"
+            f"- Agent: {r['agent_id']}\n"
+            f"- Directive: {r['directive'][:80]}...\n"
+            f"- Steps: {r['steps_taken']}/{r['step_budget']}\n"
+            f"- Created: {r['created_at']}\n"
+        )
+    return "\n---\n".join(output)
+
+
+# ═══════════════════════════════════════════════════════
+# ORCHESTRATOR TOOLS
+# ═══════════════════════════════════════════════════════
+
+@mcp.tool()
+def orchestrator_chat(message: str, session_id: Optional[str] = None) -> str:
+    """Send a message to the research orchestrator and get a response.
+    Creates a new session if session_id is not provided and no active session exists."""
+    import asyncio
+    db = get_db()
+    from src.services.agent_service import AgentService
+    from src.services.orchestrator_service import OrchestratorService
+    from src.services.orchestrator_loop import OrchestratorLoop
+    from src.services.research_service import ResearchService
+    from src.services.experiment_service import ExperimentService
+    from src.services.llm_provider import get_llm_provider
+
+    agent_svc = AgentService(db)
+    orch_svc = OrchestratorService(db, agent_svc)
+    vs = get_vector_store()
+    rs = ResearchService(db, vs)
+    es = ExperimentService(db, rs)
+    kg = KGService(db, vs, get_embedder())
+    llm = get_llm_provider()
+
+    if not session_id:
+        session = orch_svc.get_or_create_active_session()
+        session_id = session["id"]
+
+    loop = OrchestratorLoop(db, orch_svc, agent_svc, rs, es, kg, llm)
+    result = asyncio.get_event_loop().run_until_complete(loop.process_message(session_id, message))
+    resp = result.get("orchestrator_response", {})
+    return f"[Session: {session_id}]\n\n{resp.get('content', 'No response')}"
+
+
+@mcp.tool()
+def orchestrator_status(session_id: Optional[str] = None) -> str:
+    """Get current orchestrator session status including agents."""
+    db = get_db()
+    from src.services.agent_service import AgentService
+    from src.services.orchestrator_service import OrchestratorService
+
+    agent_svc = AgentService(db)
+    orch_svc = OrchestratorService(db, agent_svc)
+
+    if not session_id:
+        session = db.get_active_orchestrator_session()
+        if not session:
+            return "No active orchestrator session."
+        session_id = session["id"]
+    else:
+        session = orch_svc.get_session(session_id)
+        if not session:
+            return f"Session not found: {session_id}"
+
+    agents = orch_svc.get_session_agents(session_id)
+    output = [
+        f"**Session**: {session['id']}",
+        f"**Status**: {session['status']}",
+        f"**Goal**: {session.get('research_goal', 'Not set')}",
+        f"**Budget**: {session['total_tokens_used']}/{session['global_token_budget']} tokens, "
+        f"{session['total_steps_used']}/{session['global_step_budget']} steps",
+        f"\n**Agents** ({len(agents)}):",
+    ]
+    for a in agents:
+        output.append(
+            f"- {a['id']} [{a['status']}] steps: {a['steps_taken']}/{a['step_budget']} | {a['directive'][:60]}"
+        )
+    return "\n".join(output)
+
+
+@mcp.tool()
+def orchestrator_pause_all(session_id: Optional[str] = None) -> str:
+    """Pause all running agents in the active session."""
+    db = get_db()
+    from src.services.agent_service import AgentService
+    from src.services.orchestrator_service import OrchestratorService
+
+    agent_svc = AgentService(db)
+    orch_svc = OrchestratorService(db, agent_svc)
+
+    if not session_id:
+        session = db.get_active_orchestrator_session()
+        if not session:
+            return "No active orchestrator session."
+        session_id = session["id"]
+
+    result = orch_svc.pause_all(session_id)
+    return f"Paused {result['paused_count']} agents: {result['agent_run_ids']}"
+
+
+@mcp.tool()
+def orchestrator_resume_all(session_id: Optional[str] = None) -> str:
+    """Resume all paused agents."""
+    db = get_db()
+    from src.services.agent_service import AgentService
+    from src.services.orchestrator_service import OrchestratorService
+
+    agent_svc = AgentService(db)
+    orch_svc = OrchestratorService(db, agent_svc)
+
+    if not session_id:
+        session = db.get_active_orchestrator_session()
+        if not session:
+            return "No active orchestrator session."
+        session_id = session["id"]
+
+    result = orch_svc.resume_all(session_id)
+    return f"Resumed {result['resumed_count']} agents. New IDs: {result['new_agent_run_ids']}"
+
+
+@mcp.tool()
+def orchestrator_stop_all(session_id: Optional[str] = None) -> str:
+    """Stop all agents permanently."""
+    db = get_db()
+    from src.services.agent_service import AgentService
+    from src.services.orchestrator_service import OrchestratorService
+
+    agent_svc = AgentService(db)
+    orch_svc = OrchestratorService(db, agent_svc)
+
+    if not session_id:
+        session = db.get_active_orchestrator_session()
+        if not session:
+            return "No active orchestrator session."
+        session_id = session["id"]
+
+    result = orch_svc.stop_all(session_id)
+    return (f"Stopped {result['stopped_count']} agents. "
+            f"Total tokens: {result['total_tokens_consumed']}, steps: {result['total_steps_taken']}")
 
 
 # Entry point

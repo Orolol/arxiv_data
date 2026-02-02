@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Experiments - arXiv Research Workspace{% endblock %}
+{% block nav_experiments %}active{% endblock %}
+
+{% block content %}
+<h1 class="section-title">Experiments</h1>
+
+<div class="card mb-1">
+    <div class="card-body">
+        <div class="form-inline">
+            <a href="/ui/experiments" class="btn {% if not state_filter %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">All</a>
+            <a href="/ui/experiments?state=proposed" class="btn {% if state_filter == 'proposed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Proposed</a>
+            <a href="/ui/experiments?state=claimed" class="btn {% if state_filter == 'claimed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Claimed</a>
+            <a href="/ui/experiments?state=in_progress" class="btn {% if state_filter == 'in_progress' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">In Progress</a>
+            <a href="/ui/experiments?state=completed" class="btn {% if state_filter == 'completed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Completed</a>
+            <a href="/ui/experiments?state=failed" class="btn {% if state_filter == 'failed' %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">Failed</a>
+            <span class="text-sm text-muted" style="align-self:center;">Total: {{ total }}</span>
+        </div>
+    </div>
+</div>
+
+{% if experiments %}
+<div class="card">
+    <div class="card-body">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>State</th>
+                    <th>Hypothesis</th>
+                    <th>Claimed By</th>
+                    <th>Proposal</th>
+                    <th>Created</th>
+                    <th>Started</th>
+                    <th>Completed</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for e in experiments %}
+                <tr>
+                    <td><a href="/ui/experiments/{{ e.id }}">{{ e.id[:16] }}</a></td>
+                    <td><span class="badge badge-{{ e.state }}">{{ e.state }}</span></td>
+                    <td class="truncate">{{ e.hypothesis[:80] }}</td>
+                    <td class="text-sm">{{ e.claimed_by_agent_id or '-' }}</td>
+                    <td class="text-sm"><a href="/ui/research/threads/{{ e.proposal_item_id }}">{{ e.proposal_item_id[:12] if e.proposal_item_id else '-' }}</a></td>
+                    <td class="text-sm text-muted">{{ e.created_at[:16] if e.created_at else '-' }}</td>
+                    <td class="text-sm text-muted">{{ e.started_at[:16] if e.started_at else '-' }}</td>
+                    <td class="text-sm text-muted">{{ e.completed_at[:16] if e.completed_at else '-' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if offset > 0 or experiments|length >= limit %}
+<div class="mt-1" style="display:flex; gap:0.5rem;">
+    {% if offset > 0 %}
+    <a href="/ui/experiments?state={{ state_filter }}&limit={{ limit }}&offset={{ offset - limit }}" class="btn btn-secondary btn-sm">Previous</a>
+    {% endif %}
+    {% if experiments|length >= limit %}
+    <a href="/ui/experiments?state={{ state_filter }}&limit={{ limit }}&offset={{ offset + limit }}" class="btn btn-secondary btn-sm">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted">No experiments found{% if state_filter %} with state "{{ state_filter }}"{% endif %}.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

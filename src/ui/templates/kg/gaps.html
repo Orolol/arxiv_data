@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Research Gap Finder - Knowledge Graph{% endblock %}
+{% block nav_kg %}active{% endblock %}
+
+{% block content %}
+<h1 class="section-title">Research Gap Finder</h1>
+
+<!-- Search Form -->
+<div class="card mb-1">
+    <div class="card-body">
+        <form method="get" action="/ui/kg/gaps" class="form-inline">
+            <div class="form-group" style="flex:2;">
+                <label>Topic</label>
+                <input type="text" name="topic" value="{{ topic }}" placeholder="Enter a research topic...">
+            </div>
+            <div class="form-group">
+                <label>Gap Types</label>
+                <select name="gap_types" multiple size="4" style="min-height:80px;">
+                    <option value="combination" {% if 'combination' in selected_types %}selected{% endif %}>Unexplored Combinations</option>
+                    <option value="scaling" {% if 'scaling' in selected_types %}selected{% endif %}>Scaling Gaps</option>
+                    <option value="contradiction" {% if 'contradiction' in selected_types %}selected{% endif %}>Unresolved Contradictions</option>
+                    <option value="stale_direction" {% if 'stale_direction' in selected_types %}selected{% endif %}>Stale Future Directions</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Find Gaps</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Results -->
+{% if gaps is defined and gaps is not none %}
+<div class="card">
+    <div class="card-header">Research Gaps Found ({{ gaps|length }})</div>
+    <div class="card-body">
+        {% if gaps %}
+            {% for gap in gaps %}
+            <div class="chunk-block">
+                <div class="chunk-header">
+                    <span class="badge badge-kg-gap-{{ gap.type }}">{{ gap.type }}</span>
+                </div>
+                <div class="chunk-content" style="max-height:none;">{{ gap.description }}</div>
+                {% if gap.related_nodes %}
+                <div class="entity-list mt-1">
+                    <strong class="text-sm">Related nodes:</strong>
+                    {% for nid in gap.related_nodes %}
+                    <a href="/ui/kg/nodes/{{ nid }}" class="entity-tag">{{ nid }}</a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        {% else %}
+        <p class="text-muted text-sm">No gaps found{% if topic %} for topic "{{ topic }}"{% endif %}. Try broadening your search or running KG extraction on more papers.</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

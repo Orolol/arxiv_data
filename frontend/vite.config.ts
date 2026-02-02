@@ -32,6 +32,10 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      '/jobs': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
       '/pipeline': {
         target: 'http://localhost:8000',
         changeOrigin: true,
@@ -41,6 +45,14 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/activity': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/sync': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/arxiv': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },

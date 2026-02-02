@@ -136,6 +136,38 @@ class ArxivFetcher:
 
             yield paper
 
+    def fetch_date_range(
+        self,
+        date_from: str,
+        date_to: str,
+        max_results: int = 10000
+    ) -> Iterator[Paper]:
+        """
+        Fetch papers published within a specific date range.
+
+        Args:
+            date_from: Start date in YYYY-MM-DD format
+            date_to: End date in YYYY-MM-DD format
+            max_results: Maximum papers to fetch
+
+        Yields:
+            Paper objects
+        """
+        category_query = self._build_category_query()
+        # arXiv API date range query format
+        date_query = f"submittedDate:[{date_from.replace('-', '')}0000 TO {date_to.replace('-', '')}2359]"
+        query = f"({category_query}) AND {date_query}"
+
+        search = arxiv.Search(
+            query=query,
+            max_results=max_results,
+            sort_by=arxiv.SortCriterion.SubmittedDate,
+            sort_order=arxiv.SortOrder.Descending
+        )
+
+        for result in self.client.results(search):
+            yield self._result_to_paper(result)
+
     def sync_papers(
         self,
         papers: Iterator[Paper],

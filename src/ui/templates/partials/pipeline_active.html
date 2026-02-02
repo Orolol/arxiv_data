@@ -1,0 +1,25 @@
+{% if active_pipelines %}
+{% for p in active_pipelines %}
+<div class="card mb-1">
+    <div class="card-header">
+        Pipeline {{ p.pipeline_id[:12] }} - <span class="badge badge-{{ p.status }}">{{ p.status }}</span>
+        {% if p.started_at %}<span class="text-sm text-muted"> started {{ p.started_at[:19] }}</span>{% endif %}
+    </div>
+    <div class="card-body">
+        {% for op in p.operations %}
+        <div class="mb-1">
+            <strong>{{ op.name }}</strong>: <span class="badge badge-{{ op.status }}">{{ op.status }}</span>
+            <div class="progress-bar" style="margin-top:0.25rem;">
+                <div class="progress-fill {% if op.status == 'completed' %}green{% else %}blue{% endif %}" style="width: {{ op.progress }}%"></div>
+                <div class="progress-label">{{ op.processed }}/{{ op.total }} ({{ op.progress }}%)</div>
+            </div>
+            {% if op.errors %}<div class="text-sm" style="color:#dc2626;">Errors: {{ op.errors }}</div>{% endif %}
+            {% if op.error_message %}<div class="text-sm" style="color:#dc2626;">{{ op.error_message }}</div>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<p class="text-muted text-sm">No active pipelines.</p>
+{% endif %}

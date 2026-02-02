@@ -1,0 +1,46 @@
+{% if runs %}
+<div class="card">
+    <div class="card-body">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Agent</th>
+                    <th>Status</th>
+                    <th>Steps</th>
+                    <th>Tokens</th>
+                    <th>Items</th>
+                    <th>Directive</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in runs %}
+                <tr>
+                    <td><a href="/ui/agents/runs/{{ r.id }}">{{ r.id[:16] }}</a></td>
+                    <td class="text-sm">{{ r.agent_id }}</td>
+                    <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+                    <td class="text-sm">
+                        {{ r.steps_taken }}/{{ r.step_budget }}
+                        <div class="progress-bar" style="width:80px; height:0.5rem; display:inline-block; vertical-align:middle;">
+                            {% set step_pct = (r.steps_taken / r.step_budget * 100) if r.step_budget > 0 else 0 %}
+                            <div class="progress-fill blue" style="width:{{ step_pct|round }}%;"></div>
+                        </div>
+                    </td>
+                    <td class="text-sm">{{ r.tokens_used }}/{{ r.token_budget }}</td>
+                    <td class="text-sm">{{ (r.items_created|length) if r.items_created else 0 }}</td>
+                    <td class="truncate">{{ r.directive[:60] }}{% if r.directive|length > 60 %}...{% endif %}</td>
+                    <td class="text-sm text-muted">{{ r.created_at[:16] if r.created_at else '-' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted">No agent runs found{% if status_filter %} with status "{{ status_filter }}"{% endif %}.</p>
+    </div>
+</div>
+{% endif %}

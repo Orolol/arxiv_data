@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}New Agent Run - arXiv Research Workspace{% endblock %}
+{% block nav_agents %}active{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">Start Agent Run</h1>
+    <a href="/ui/agents/runs" class="btn btn-secondary btn-sm">Back to Runs</a>
+</div>
+
+{% if success %}
+<div class="alert alert-success">{{ success }}</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" action="/ui/agents/new">
+            <div class="form-group">
+                <label for="agent_id">Agent ID</label>
+                <input type="text" id="agent_id" name="agent_id" required
+                       value="{{ agent_id if agent_id is defined else 'researcher-01' }}"
+                       placeholder="e.g. researcher-01">
+            </div>
+            <div class="form-group">
+                <label for="directive">Research Directive</label>
+                <textarea id="directive" name="directive" required
+                          placeholder="Explore recent advances in...">{{ directive if directive is defined else '' }}</textarea>
+            </div>
+            <div class="grid grid-3">
+                <div class="form-group">
+                    <label for="step_budget">Step Budget</label>
+                    <input type="number" id="step_budget" name="step_budget"
+                           value="{{ step_budget if step_budget is defined else 20 }}" min="1" max="100">
+                </div>
+                <div class="form-group">
+                    <label for="token_budget">Token Budget</label>
+                    <input type="number" id="token_budget" name="token_budget"
+                           value="{{ token_budget if token_budget is defined else 100000 }}" min="1000" max="1000000">
+                </div>
+                <div class="form-group">
+                    <label for="model">Model (optional)</label>
+                    <input type="text" id="model" name="model"
+                           value="{{ model if model is defined else '' }}"
+                           placeholder="Default from settings">
+                </div>
+            </div>
+            <div class="mt-1">
+                <button type="submit" class="btn btn-primary">Start Agent Run</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

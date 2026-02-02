@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Agent Run {{ run.id if run else 'Not Found' }} - arXiv Research Workspace{% endblock %}
+{% block nav_agents %}active{% endblock %}
+
+{% block content %}
+{% if run %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">Agent Run {{ run.id[:16] }}</h1>
+    <div style="display:flex; gap:0.5rem;">
+        {% if run.status == 'running' %}
+        <form method="post" action="/ui/agents/runs/{{ run.id }}/stop" style="display:inline;">
+            <button type="submit" class="btn btn-danger btn-sm">Stop Run</button>
+        </form>
+        {% endif %}
+        {% if run.status in ('completed', 'failed', 'stopped') %}
+        <form method="post" action="/ui/agents/runs/{{ run.id }}/rerun" style="display:inline;">
+            <button type="submit" class="btn btn-primary btn-sm">Rerun</button>
+        </form>
+        {% endif %}
+        <a href="/ui/agents/runs" class="btn btn-secondary btn-sm">Back to Runs</a>
+    </div>
+</div>
+
+<div id="agent-run-detail"
+     hx-get="/ui/partials/agent-run-detail/{{ run.id }}"
+     hx-trigger="every 3s[document.querySelector('[data-run-status]')?.dataset.runStatus === 'running']"
+     hx-swap="innerHTML">
+{% include "partials/agent_run_detail.html" %}
+</div>
+
+{% else %}
+<div class="alert alert-error">Agent run not found.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - arXiv Research Workspace{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+
+{% block content %}
+<h1 class="section-title">Dashboard</h1>
+
+<!-- KB Stats -->
+<div id="dashboard-stats"
+     hx-get="/ui/partials/dashboard-stats"
+     hx-trigger="every 30s"
+     hx-swap="innerHTML">
+{% include "partials/dashboard_stats.html" %}
+</div>
+
+<!-- Recent Activity & Threads -->
+<div class="grid grid-2 mt-1">
+    <div class="card">
+        <div class="card-header">Recent Research Activity</div>
+        <div class="card-body">
+            {% if threads %}
+            <table>
+                <thead>
+                    <tr><th>Title</th><th>Type</th><th>Replies</th><th>Last Activity</th></tr>
+                </thead>
+                <tbody>
+                {% for t in threads %}
+                    <tr>
+                        <td><a href="/ui/research/threads/{{ t.root_item.id }}">{{ t.root_item.title }}</a></td>
+                        <td><span class="badge badge-{{ t.root_item.item_type }}">{{ t.root_item.item_type }}</span></td>
+                        <td>{{ t.reply_count }}</td>
+                        <td class="text-sm text-muted">{{ t.last_activity[:16] if t.last_activity else '-' }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted text-sm">No research threads yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Active Experiments</div>
+        <div class="card-body">
+            {% if experiments %}
+            <table>
+                <thead>
+                    <tr><th>ID</th><th>State</th><th>Hypothesis</th><th>Agent</th></tr>
+                </thead>
+                <tbody>
+                {% for e in experiments %}
+                    <tr>
+                        <td><a href="/ui/experiments/{{ e.id }}">{{ e.id[:16] }}</a></td>
+                        <td><span class="badge badge-{{ e.state }}">{{ e.state }}</span></td>
+                        <td class="truncate">{{ e.hypothesis[:60] }}</td>
+                        <td class="text-sm">{{ e.claimed_by_agent_id or '-' }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted text-sm">No experiments yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Pipeline & Activity Log -->
+<div class="grid grid-2 mt-1">
+    <div class="card">
+        <div class="card-header">Pipeline Status</div>
+        <div class="card-body">
+            {% if active_pipelines %}
+            {% for p in active_pipelines %}
+            <div class="mb-1">
+                <strong>{{ p.pipeline_id[:12] }}</strong> - <span class="badge badge-{{ p.status }}">{{ p.status }}</span>
+                {% for op in p.operations %}
+                <div class="text-sm">{{ op.name }}: {{ op.status }} ({{ op.progress }}%)</div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            {% else %}
+            <p class="text-muted text-sm">No active pipelines. <a href="/ui/pipeline">Go to Pipeline</a></p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Recent Activity Log</div>
+        <div class="card-body">
+            {% if activity %}
+            <table>
+                <thead><tr><th>Event</th><th>Entity</th><th>Time</th></tr></thead>
+                <tbody>
+                {% for a in activity %}
+                <tr>
+                    <td class="text-sm">{{ a.event_type }}</td>
+                    <td class="text-sm">{{ a.entity_type or '' }} {{ a.entity_id[:12] if a.entity_id else '' }}</td>
+                    <td class="text-sm text-muted">{{ a.timestamp[:16] if a.timestamp else '' }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted text-sm">No activity yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

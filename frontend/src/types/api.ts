@@ -99,3 +99,127 @@ export interface AppConfig {
   sync_interval_hours: number
   log_level: string
 }
+
+// KB Sync Dashboard types
+
+export interface StatsResponse {
+  total_papers: number
+  total_chunks: number
+  total_enriched_chunks: number
+  by_extraction_status: Record<string, number>
+  by_embedding_status: Record<string, number>
+  by_kg_status: Record<string, number>
+  by_category: Record<string, number>
+  completeness: {
+    total_papers: number
+    extracted_papers: number
+    embedded_papers: number
+    extraction_pct: number
+    embedding_pct: number
+  }
+}
+
+export interface HeatmapWeek {
+  year: number
+  week: number
+  local_count: number
+  arxiv_count: number | null
+  week_start: string
+  week_end: string
+}
+
+export interface HeatmapResponse {
+  weeks: HeatmapWeek[]
+  year_range: number[]
+  max_local_count: number
+  max_arxiv_count: number
+}
+
+export interface SyncResponse {
+  pipeline_id: string
+  status: string
+  ws_url?: string
+}
+
+export interface RetryResponse {
+  pipeline_id: string
+  reset_count: number
+  status: string
+}
+
+export interface ArxivCountsStatus {
+  total_weeks_cached: number
+  oldest_week: string | null
+  newest_week: string | null
+  last_refresh: string | null
+}
+
+export interface PipelineOperationState {
+  name: string
+  status: string
+  progress: number
+  total: number
+  processed: number
+  errors: number
+  error_message: string | null
+}
+
+export interface PipelineStateResponse {
+  pipeline_id: string
+  status: string
+  operations: PipelineOperationState[]
+  started_at: string | null
+  completed_at: string | null
+  error: string | null
+}
+
+// Job Tracking types
+
+export type JobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'stalled'
+export type OperationStatusType = 'pending' | 'running' | 'completed' | 'failed' | 'stalled'
+
+export interface JobOperation {
+  id: number
+  job_id: string
+  name: string
+  status: OperationStatusType
+  progress: number
+  total: number
+  processed: number
+  errors: number
+  error_message: string | null
+  throughput: number | null
+  eta_seconds: number | null
+  started_at: string | null
+  completed_at: string | null
+  last_progress_at: string | null
+}
+
+export interface Job {
+  id: string
+  name: string
+  status: JobStatus
+  operations: JobOperation[]
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
+  error: string | null
+  queue_position: number | null
+  config: Record<string, unknown>
+}
+
+export interface JobListResponse {
+  jobs: Job[]
+  total: number
+}
+
+export interface CreateJobRequest {
+  name?: string
+  operations: string[]
+  config?: {
+    batch_size?: number
+    sync_days?: number
+    date_from?: string
+    date_to?: string
+  }
+}

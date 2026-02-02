@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}KB Search - arXiv Research Workspace{% endblock %}
+{% block nav_kb %}active{% endblock %}
+
+{% block content %}
+<h1 class="section-title">Knowledge Base Search</h1>
+
+<div class="card mb-1">
+    <div class="card-body">
+        <form action="/ui/kb/search" method="get">
+            <div class="form-inline mb-1">
+                <div class="form-group" style="flex:3;">
+                    <label for="query">Search Query</label>
+                    <input type="text" id="query" name="query" value="{{ query }}" placeholder="e.g., transformer attention mechanisms">
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label for="limit">Limit</label>
+                    <input type="number" id="limit" name="limit" value="{{ limit }}" min="1" max="100">
+                </div>
+            </div>
+            <div class="form-inline mb-1">
+                <div class="form-group">
+                    <label for="categories">Categories (comma-sep)</label>
+                    <input type="text" id="categories" name="categories" value="{{ categories }}" placeholder="cs.LG, cs.CL">
+                </div>
+                <div class="form-group">
+                    <label for="date_from">Date From</label>
+                    <input type="date" id="date_from" name="date_from" value="{{ date_from }}">
+                </div>
+                <div class="form-group">
+                    <label for="date_to">Date To</label>
+                    <input type="date" id="date_to" name="date_to" value="{{ date_to }}">
+                </div>
+            </div>
+            <div class="form-inline mb-1">
+                <div class="form-group">
+                    <label for="techniques">Techniques (comma-sep)</label>
+                    <input type="text" id="techniques" name="techniques" value="{{ techniques }}" placeholder="attention, fine-tuning">
+                </div>
+                <div class="form-group">
+                    <label for="models">Models (comma-sep)</label>
+                    <input type="text" id="models" name="models" value="{{ models }}" placeholder="GPT-4, LLaMA">
+                </div>
+                <div class="form-group">
+                    <label for="benchmarks">Benchmarks (comma-sep)</label>
+                    <input type="text" id="benchmarks" name="benchmarks" value="{{ benchmarks }}" placeholder="MMLU, HellaSwag">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+    </div>
+</div>
+
+{% if completeness %}
+<div class="alert alert-info">
+    Search coverage: {{ completeness.embedded_papers }}/{{ completeness.total_papers }} papers embedded ({{ completeness.embedding_pct }}%).
+    {{ completeness.extracted_papers }} extracted ({{ completeness.extraction_pct }}%).
+</div>
+{% endif %}
+
+{% if results %}
+<div class="card">
+    <div class="card-header">Results ({{ results|length }})</div>
+    <div class="card-body">
+        <table>
+            <thead>
+                <tr>
+                    <th>Paper</th>
+                    <th>Score</th>
+                    <th>Type</th>
+                    <th>Category</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in results %}
+                <tr>
+                    <td>
+                        <a href="/ui/kb/paper/{{ r.paper_id if r.paper_id is defined else r.get('paper_id', '') }}">
+                            {{ r.title if r.title is defined else r.get('title', 'Untitled') }}
+                        </a>
+                        {% if r.models_mentioned is defined and r.models_mentioned %}
+                        <div class="entity-list">
+                            {% for m in r.models_mentioned %}
+                            <span class="entity-tag">{{ m }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if r.techniques is defined and r.techniques %}
+                        <div class="entity-list">
+                            {% for t in r.techniques %}
+                            <span class="entity-tag">{{ t }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>{{ "%.3f"|format(r.score if r.score is defined else r.get('score', 0)) }}</td>
+                    <td class="text-sm">{{ r.chunk_type if r.chunk_type is defined else r.get('chunk_type', '-') }}</td>
+                    <td class="text-sm">{{ r.primary_category if r.primary_category is defined else r.get('primary_category', '-') }}</td>
+                    <td class="text-sm">{{ (r.published_date if r.published_date is defined else r.get('published_date', ''))[:10] }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% elif query %}
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted">No results found for "{{ query }}".</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

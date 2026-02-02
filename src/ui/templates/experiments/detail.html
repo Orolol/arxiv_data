@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Experiment {{ experiment.id if experiment else 'Not Found' }} - arXiv Research Workspace{% endblock %}
+{% block nav_experiments %}active{% endblock %}
+
+{% block content %}
+{% if experiment %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">Experiment {{ experiment.id[:16] }}</h1>
+    <a href="/ui/experiments" class="btn btn-secondary btn-sm">Back to Experiments</a>
+</div>
+
+<div class="grid grid-2 mb-1">
+    <div class="card">
+        <div class="card-header">Details</div>
+        <div class="card-body">
+            <p><strong>ID:</strong> {{ experiment.id }}</p>
+            <p><strong>State:</strong> <span class="badge badge-{{ experiment.state }}">{{ experiment.state }}</span></p>
+            <p><strong>Proposal:</strong> <a href="/ui/research/threads/{{ experiment.proposal_item_id }}">{{ experiment.proposal_item_id }}</a></p>
+            {% if experiment.result_item_id %}
+            <p><strong>Result Item:</strong> <a href="/ui/research/threads/{{ experiment.result_item_id }}">{{ experiment.result_item_id }}</a></p>
+            {% endif %}
+            <p><strong>Claimed By:</strong> {{ experiment.claimed_by_agent_id or 'Unclaimed' }}</p>
+            <p><strong>Created:</strong> {{ experiment.created_at[:19] if experiment.created_at else '-' }}</p>
+            {% if experiment.started_at %}<p><strong>Started:</strong> {{ experiment.started_at[:19] }}</p>{% endif %}
+            {% if experiment.completed_at %}<p><strong>Completed:</strong> {{ experiment.completed_at[:19] }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">State History</div>
+        <div class="card-body">
+            {% if state_history %}
+            <div class="timeline">
+                {% for log in state_history %}
+                <div class="timeline-item">
+                    <div class="timeline-time">{{ log.timestamp[:19] if log.timestamp else '-' }}</div>
+                    <div class="timeline-label">
+                        {% if log.from_state %}
+                        <span class="badge badge-{{ log.from_state }}">{{ log.from_state }}</span> &rarr;
+                        {% endif %}
+                        <span class="badge badge-{{ log.to_state }}">{{ log.to_state }}</span>
+                        {% if log.agent_id %}<span class="text-sm text-muted"> by {{ log.agent_id }}</span>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted text-sm">No state history available.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-1">
+    <div class="card-header">Hypothesis</div>
+    <div class="card-body">
+        <p>{{ experiment.hypothesis }}</p>
+    </div>
+</div>
+
+<div class="card mb-1">
+    <div class="card-header">Methodology</div>
+    <div class="card-body">
+        <p>{{ experiment.methodology }}</p>
+    </div>
+</div>
+
+{% if experiment.config %}
+<div class="card mb-1">
+    <div class="card-header">Configuration</div>
+    <div class="card-body">
+        <pre style="white-space:pre-wrap; font-size:0.8rem;">{{ experiment.config }}</pre>
+    </div>
+</div>
+{% endif %}
+
+{% if experiment.results_data %}
+<div class="card mb-1">
+    <div class="card-header">Results Data</div>
+    <div class="card-body">
+        <pre style="white-space:pre-wrap; font-size:0.8rem;">{{ experiment.results_data }}</pre>
+    </div>
+</div>
+{% endif %}
+
+{% if experiment.conclusions %}
+<div class="card mb-1">
+    <div class="card-header">Conclusions</div>
+    <div class="card-body">
+        <p>{{ experiment.conclusions }}</p>
+    </div>
+</div>
+{% endif %}
+
+{% else %}
+<div class="alert alert-error">Experiment not found.</div>
+{% endif %}
+{% endblock %}

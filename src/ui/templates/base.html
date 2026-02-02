@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}arXiv Research Workspace{% endblock %}</title>
+    <link rel="stylesheet" href="/ui/static/styles.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-brand">arXiv Research Workspace</div>
+        <ul class="nav-links">
+            <li><a href="/ui/" class="{% block nav_dashboard %}{% endblock %}">Dashboard</a></li>
+            <li><a href="/ui/kb/search" class="{% block nav_kb %}{% endblock %}">Knowledge Base</a></li>
+            <li><a href="/ui/research/threads" class="{% block nav_research %}{% endblock %}">Research Room</a></li>
+            <li><a href="/ui/kg/nodes" class="{% block nav_kg %}{% endblock %}">Knowledge Graph</a></li>
+            <li><a href="/ui/experiments" class="{% block nav_experiments %}{% endblock %}">Experiments</a></li>
+            <li><a href="/ui/agents/runs" class="{% block nav_agents %}{% endblock %}">Agents</a></li>
+            <li><a href="/ui/orchestrator" class="{% block nav_orchestrator %}{% endblock %}">Orchestrator</a></li>
+            <li><a href="/ui/pipeline" class="{% block nav_pipeline %}{% endblock %}">Pipeline</a></li>
+        </ul>
+    </nav>
+    <main class="content">
+        {% if error is defined and error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

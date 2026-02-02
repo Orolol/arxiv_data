@@ -1,0 +1,54 @@
+<div class="grid grid-4 mb-1">
+    <div class="card">
+        <div class="card-body" style="text-align:center;">
+            <div class="stat-number">{{ stats.total_papers }}</div>
+            <div class="stat-label">Papers</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body" style="text-align:center;">
+            <div class="stat-number">{{ stats.total_chunks }}</div>
+            <div class="stat-label">Chunks</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body">
+            <div class="stat-label">Extraction Progress</div>
+            <div class="progress-bar">
+                <div class="progress-fill green" style="width: {{ stats.extraction_pct }}%"></div>
+                <div class="progress-label">{{ stats.extracted }}/{{ stats.total_papers }} ({{ stats.extraction_pct }}%)</div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body">
+            <div class="stat-label">Embedding Progress</div>
+            <div class="progress-bar">
+                <div class="progress-fill blue" style="width: {{ stats.embedding_pct }}%"></div>
+                <div class="progress-label">{{ stats.embedded }}/{{ stats.total_papers }} ({{ stats.embedding_pct }}%)</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% if stats.kg_nodes is defined %}
+<div class="grid grid-3 mb-1">
+    <div class="card">
+        <div class="card-body" style="text-align:center;">
+            <div class="stat-number">{{ stats.kg_nodes }}</div>
+            <div class="stat-label"><a href="/ui/kg/nodes">KG Nodes</a></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body" style="text-align:center;">
+            <div class="stat-number">{{ stats.kg_edges }}</div>
+            <div class="stat-label">KG Edges</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body" style="text-align:center;">
+            <div class="stat-number">{{ stats.kg_clusters }}</div>
+            <div class="stat-label"><a href="/ui/kg/clusters">KG Clusters</a></div>
+        </div>
+    </div>
+</div>
+{% endif %}

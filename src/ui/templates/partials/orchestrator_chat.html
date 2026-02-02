@@ -1,0 +1,24 @@
+{% if messages %}
+<div class="chat-messages">
+    {% for msg in messages %}
+    <div class="chat-message chat-{{ msg.role }}">
+        <div class="chat-message-header">
+            <span class="chat-role {% if msg.role == 'user' %}text-green{% elif msg.role == 'orchestrator' %}text-blue{% else %}text-yellow{% endif %}">
+                {{ msg.role }}
+            </span>
+            <span class="text-muted">{{ msg.timestamp }}</span>
+        </div>
+        <div class="chat-message-content">{{ msg.content }}</div>
+        {% if msg.metadata and msg.metadata.actions %}
+        <div class="chat-actions text-muted" style="font-size: 0.8em; margin-top: 0.25rem;">
+            Actions: {{ msg.metadata.actions | join(', ') }}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="text-muted" style="padding: 2rem; text-align: center;">
+    No messages yet. Start by describing your research goal.
+</div>
+{% endif %}

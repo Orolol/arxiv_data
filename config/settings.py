@@ -56,9 +56,26 @@ class Settings(BaseSettings):
     api_host: str = Field(default="0.0.0.0")
     api_port: int = Field(default=8000)
 
+    # UI settings
+    template_dir: Path = BASE_DIR / "src" / "ui" / "templates"
+    static_dir: Path = BASE_DIR / "src" / "ui" / "static"
+
+    # Observability settings
+    log_level: str = Field(default="INFO")
+    log_format: str = Field(default="json")  # 'json' or 'console'
+
     # Scheduler settings
     sync_hour: int = Field(default=6)
     sync_minute: int = Field(default=0)
+
+    # LLM Provider settings
+    llm_provider: str = Field(default="api")  # 'api' or 'local'
+    llm_model: str = Field(default="openrouter/google/gemini-3-flash-preview")
+    llm_api_key: Optional[str] = Field(default=None)
+    llm_base_url: Optional[str] = Field(default=None)
+    llm_max_tokens: int = Field(default=4096)
+    llm_reasoning_effort: Optional[str] = Field(default=None)
+    llm_local_model: str = Field(default="Qwen/Qwen2.5-3B-Instruct")
 
     model_config = {
         "env_prefix": "ARXIV_KB_",

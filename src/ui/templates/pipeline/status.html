@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Pipeline - arXiv Research Workspace{% endblock %}
+{% block nav_pipeline %}active{% endblock %}
+
+{% block content %}
+<h1 class="section-title">Pipeline Control Panel</h1>
+
+<!-- Trigger Form -->
+<div class="card mb-1">
+    <div class="card-header">Trigger Pipeline</div>
+    <div class="card-body">
+        <form action="/ui/pipeline/trigger" method="post">
+            <div class="form-inline mb-1">
+                <div class="form-group">
+                    <label for="operations">Operations (comma-sep)</label>
+                    <input type="text" id="operations" name="operations" value="sync,extract,embed" placeholder="sync,extract,embed">
+                </div>
+                <div class="form-group">
+                    <label for="sync_days">Sync Days</label>
+                    <input type="number" id="sync_days" name="sync_days" value="7" min="1" max="365">
+                </div>
+                <div class="form-group">
+                    <label for="extract_limit">Extract Limit</label>
+                    <input type="number" id="extract_limit" name="extract_limit" value="100" min="1" max="1000">
+                </div>
+                <div class="form-group">
+                    <label for="embed_limit">Embed Limit</label>
+                    <input type="number" id="embed_limit" name="embed_limit" value="100" min="1" max="1000">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Run Pipeline</button>
+        </form>
+    </div>
+</div>
+
+<!-- Active Pipelines (HTMX polling) -->
+<div class="mb-1"
+     id="active-pipelines"
+     hx-get="/ui/partials/pipeline-status"
+     hx-trigger="every 5s"
+     hx-swap="innerHTML">
+{% include "partials/pipeline_active.html" %}
+</div>
+
+<!-- Operation History -->
+<div class="card">
+    <div class="card-header">Operation History</div>
+    <div class="card-body">
+        {% if history %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Event</th>
+                    <th>Entity</th>
+                    <th>Details</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for h in history %}
+                <tr>
+                    <td class="text-sm">{{ h.event_type }}</td>
+                    <td class="text-sm">{{ h.entity_id[:12] if h.entity_id else '-' }}</td>
+                    <td class="text-sm truncate">{{ h.details if h.details is string else h.details|string if h.details else '-' }}</td>
+                    <td class="text-sm text-muted">{{ h.timestamp[:19] if h.timestamp else '-' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted text-sm">No pipeline history yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

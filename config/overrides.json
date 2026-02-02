@@ -1,0 +1,37 @@
+{
+  "llm_configs": [
+    {
+      "role": "knowledge_graph",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "temperature": 0.3,
+      "max_tokens": 2048,
+      "provider": "api",
+      "api_key_set": false
+    },
+    {
+      "role": "agents",
+      "model": "openrouter/google/gemini-3-flash-preview",
+      "temperature": 0.7,
+      "max_tokens": 4096,
+      "provider": "api",
+      "api_key_set": false
+    },
+    {
+      "role": "orchestrator",
+      "model": "openrouter/google/gemini-3-flash-preview",
+      "temperature": 0.7,
+      "max_tokens": 4096,
+      "provider": "api",
+      "api_key_set": false
+    }
+  ],
+  "embedding_model": "Qwen/Qwen3-Embedding-0.6B",
+  "arxiv_categories": [
+    "cs.LG",
+    "cs.CL",
+    "cs.AI",
+    "stat.ML"
+  ],
+  "sync_interval_hours": 24,
+  "log_level": "INFO"
+}

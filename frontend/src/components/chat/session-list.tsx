@@ -1,8 +1,19 @@
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, MessageSquare } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import type { ResearchSession } from '@/types/api'
 
@@ -13,6 +24,8 @@ interface SessionListProps {
 
 export function SessionList({ activeSessionId, onSelect }: SessionListProps) {
   const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [goal, setGoal] = useState('')
 
   const { data: sessions = [], isLoading } = useQuery({
     queryKey: ['sessions'],
@@ -23,20 +36,22 @@ export function SessionList({ activeSessionId, onSelect }: SessionListProps) {
   })
 
   const createSession = useMutation({
-    mutationFn: (goal: string) =>
+    mutationFn: (researchGoal: string) =>
       api.post<ResearchSession>('/orchestrator/sessions', {
-        research_goal: goal,
+        research_goal: researchGoal,
         global_step_budget: 30,
       }),
     onSuccess: (session) => {
       queryClient.invalidateQueries({ queryKey: ['sessions'] })
       onSelect(session.id)
+      setOpen(false)
+      setGoal('')
     },
   })
 
-  const handleNew = () => {
-    const goal = prompt('Research goal:')
-    if (goal?.trim()) {
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (goal.trim()) {
       createSession.mutate(goal.trim())
     }
   }
@@ -47,15 +62,46 @@ export function SessionList({ activeSessionId, onSelect }: SessionListProps) {
         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           Sessions
         </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={handleNew}
-          disabled={createSession.isPending}
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-7 w-7">
+              <Plus className="h-4 w-4" />
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>New Research Session</DialogTitle>
+                <DialogDescription>
+                  Describe the research goal you want to explore.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="py-4">
+                <Input
+                  autoFocus
+                  placeholder="e.g. Survey recent advances in code generation with LLMs"
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                />
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={!goal.trim() || createSession.isPending}
+                >
+                  {createSession.isPending ? 'Creating...' : 'Create Session'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-0.5 p-1">

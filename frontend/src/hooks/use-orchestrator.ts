@@ -157,7 +157,7 @@ export function useOrchestrator(sessionId: string | null) {
     [sessionId, loadHistory],
   )
 
-  const wsUrl = sessionId ? `/ws/orchestrator/${sessionId}` : null
+  const wsUrl = sessionId ? `/ui/ws/orchestrator-chat/${sessionId}` : null
   const { status: wsStatus, send } = useWebSocket(wsUrl, handleMessage)
 
   const sendMessage = useCallback(

@@ -1,0 +1,913 @@
+openapi: "3.1.0"
+info:
+  title: AI Research Workspace API
+  version: "0.2.0"
+  description: |
+    Extended API for the AI Research Workspace. Includes existing knowledge base
+    endpoints plus new research room, experiment, and observability endpoints.
+
+paths:
+  # ============================================================
+  # PART 1: Knowledge Base (existing, enhanced)
+  # ============================================================
+
+  /search:
+    post:
+      summary: Semantic search with entity filters (FR-003, FR-007)
+      tags: [Knowledge Base]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                limit:
+                  type: integer
+                  default: 10
+                categories:
+                  type: array
+                  items:
+                    type: string
+                date_from:
+                  type: string
+                  format: date
+                date_to:
+                  type: string
+                  format: date
+                models:
+                  type: array
+                  items:
+                    type: string
+                  description: Filter by model names mentioned
+                benchmarks:
+                  type: array
+                  items:
+                    type: string
+                  description: Filter by benchmark names
+                techniques:
+                  type: array
+                  items:
+                    type: string
+                  description: Filter by techniques
+                contribution_type:
+                  type: string
+                  enum: [core, comparison, baseline, citation]
+                chunk_level:
+                  type: string
+                  enum: [summary, section, atomic]
+      responses:
+        "200":
+          description: Search results with completeness indicator
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SearchResult"
+                  completeness:
+                    $ref: "#/components/schemas/CompletenessIndicator"
+                  total:
+                    type: integer
+
+  /stats:
+    get:
+      summary: Knowledge base statistics (FR-004)
+      tags: [Knowledge Base]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KBStats"
+
+  /pipeline/run:
+    post:
+      summary: Trigger pipeline operations (FR-005, FR-025)
+      tags: [Knowledge Base]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                operations:
+                  type: array
+                  items:
+                    type: string
+                    enum: [sync, extract, embed]
+                  description: Operations to run in order
+                sync_days:
+                  type: integer
+                  default: 7
+                extract_limit:
+                  type: integer
+                embed_limit:
+                  type: integer
+      responses:
+        "202":
+          description: Pipeline started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pipeline_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [started]
+                  ws_url:
+                    type: string
+                    description: WebSocket URL for progress updates
+
+  /pipeline/{pipeline_id}/status:
+    get:
+      summary: Get pipeline execution status
+      tags: [Knowledge Base]
+      parameters:
+        - name: pipeline_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineStatus"
+
+  # ============================================================
+  # PART 2: Research Room (FR-010 through FR-018)
+  # ============================================================
+
+  /research/items:
+    post:
+      summary: Create research item (FR-010, FR-018)
+      tags: [Research Room]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateResearchItem"
+      responses:
+        "201":
+          description: Created with similar item suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/ResearchItem"
+                  similar_items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SimilarItemSuggestion"
+                    description: Top-5 similar existing items (FR-018)
+
+    get:
+      summary: List/filter research items (FR-010)
+      tags: [Research Room]
+      parameters:
+        - name: item_type
+          in: query
+          schema:
+            type: string
+            enum: [idea, critique, proposal, result, directive]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, resolved, archived]
+        - name: agent_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ResearchItem"
+                  total:
+                    type: integer
+
+  /research/items/{item_id}:
+    get:
+      summary: Get research item with thread
+      tags: [Research Room]
+      parameters:
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: include_thread
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Include all descendants in thread
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: "#/components/schemas/ResearchItem"
+                  thread:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ResearchItem"
+                    description: Only present if include_thread=true
+
+    patch:
+      summary: Update research item (status, tags)
+      tags: [Research Room]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [open, resolved, archived]
+                tags:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchItem"
+
+  /research/search:
+    post:
+      summary: Semantic search over research room (FR-013)
+      tags: [Research Room]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                item_types:
+                  type: array
+                  items:
+                    type: string
+                status:
+                  type: string
+                limit:
+                  type: integer
+                  default: 10
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ResearchSearchResult"
+
+  /research/threads:
+    get:
+      summary: List root-level threads with reply counts
+      tags: [Research Room]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [recent, active]
+            default: recent
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  threads:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        root_item:
+                          $ref: "#/components/schemas/ResearchItem"
+                        reply_count:
+                          type: integer
+                        last_activity:
+                          type: string
+                          format: date-time
+
+  # ============================================================
+  # PART 2b: Experiments (FR-015, FR-016)
+  # ============================================================
+
+  /research/experiments:
+    post:
+      summary: Create experiment from proposal (FR-016)
+      tags: [Experiments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proposal_item_id]
+              properties:
+                proposal_item_id:
+                  type: string
+                hypothesis:
+                  type: string
+                methodology:
+                  type: string
+                config:
+                  type: object
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Experiment"
+
+    get:
+      summary: List experiments with filters
+      tags: [Experiments]
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [proposed, claimed, in_progress, completed, failed]
+        - name: agent_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  experiments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Experiment"
+
+  /research/experiments/{experiment_id}:
+    get:
+      summary: Get experiment details with state history
+      tags: [Experiments]
+      parameters:
+        - name: experiment_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  experiment:
+                    $ref: "#/components/schemas/Experiment"
+                  state_history:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StateLogEntry"
+
+  /research/experiments/{experiment_id}/claim:
+    post:
+      summary: Claim experiment (FR-016)
+      tags: [Experiments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id]
+              properties:
+                agent_id:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Experiment"
+        "409":
+          description: Already claimed
+
+  /research/experiments/{experiment_id}/start:
+    post:
+      summary: Mark experiment as in_progress
+      tags: [Experiments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id]
+              properties:
+                agent_id:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Experiment"
+
+  /research/experiments/{experiment_id}/complete:
+    post:
+      summary: Complete experiment with results (FR-015)
+      tags: [Experiments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id]
+              properties:
+                agent_id:
+                  type: string
+                results_data:
+                  type: object
+                  description: Structured metrics and findings
+                conclusions:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  experiment:
+                    $ref: "#/components/schemas/Experiment"
+                  result_item:
+                    $ref: "#/components/schemas/ResearchItem"
+                    description: Auto-created result research item
+
+  /research/experiments/{experiment_id}/fail:
+    post:
+      summary: Mark experiment as failed
+      tags: [Experiments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id]
+              properties:
+                agent_id:
+                  type: string
+                error:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Experiment"
+
+  # ============================================================
+  # PART 4: Observability (FR-030 through FR-033)
+  # ============================================================
+
+  /health:
+    get:
+      summary: Detailed health check (FR-033)
+      tags: [Observability]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthCheck"
+
+  /metrics:
+    get:
+      summary: System metrics (FR-032)
+      tags: [Observability]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metrics"
+
+  /activity:
+    get:
+      summary: Agent activity log (FR-031)
+      tags: [Observability]
+      parameters:
+        - name: event_type
+          in: query
+          schema:
+            type: string
+        - name: agent_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ActivityEvent"
+
+components:
+  schemas:
+    SearchResult:
+      type: object
+      properties:
+        paper_id:
+          type: string
+        title:
+          type: string
+        chunk_id:
+          type: string
+        chunk_level:
+          type: string
+        content:
+          type: string
+        score:
+          type: number
+        techniques:
+          type: array
+          items:
+            type: string
+        models_mentioned:
+          type: array
+          items:
+            type: string
+        benchmarks:
+          type: array
+          items:
+            type: string
+        metrics:
+          type: object
+        contribution_type:
+          type: string
+        is_key_result:
+          type: boolean
+        published_date:
+          type: string
+
+    CompletenessIndicator:
+      type: object
+      properties:
+        total_papers:
+          type: integer
+        extracted_papers:
+          type: integer
+        embedded_papers:
+          type: integer
+        extraction_pct:
+          type: number
+        embedding_pct:
+          type: number
+
+    KBStats:
+      type: object
+      properties:
+        papers:
+          type: object
+          properties:
+            total:
+              type: integer
+            by_category:
+              type: object
+            by_status:
+              type: object
+        chunks:
+          type: object
+        completeness:
+          $ref: "#/components/schemas/CompletenessIndicator"
+        last_sync:
+          type: string
+          format: date-time
+
+    PipelineStatus:
+      type: object
+      properties:
+        pipeline_id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed]
+        operations:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+              progress:
+                type: number
+              total:
+                type: integer
+              processed:
+                type: integer
+              errors:
+                type: integer
+
+    CreateResearchItem:
+      type: object
+      required: [agent_id, item_type, title, content]
+      properties:
+        agent_id:
+          type: string
+        parent_id:
+          type: string
+          description: For replies/thread responses
+        item_type:
+          type: string
+          enum: [idea, critique, proposal, result, directive]
+        title:
+          type: string
+        content:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        referenced_papers:
+          type: array
+          items:
+            type: string
+          description: arXiv paper IDs
+
+    ResearchItem:
+      type: object
+      properties:
+        id:
+          type: string
+        parent_id:
+          type: string
+        path:
+          type: string
+        author_agent_id:
+          type: string
+        item_type:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        referenced_papers:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SimilarItemSuggestion:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        item_type:
+          type: string
+        score:
+          type: number
+        snippet:
+          type: string
+          description: First 200 chars of content
+
+    ResearchSearchResult:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ResearchItem"
+        score:
+          type: number
+
+    Experiment:
+      type: object
+      properties:
+        id:
+          type: string
+        proposal_item_id:
+          type: string
+        result_item_id:
+          type: string
+        state:
+          type: string
+          enum: [proposed, claimed, in_progress, completed, failed]
+        claimed_by_agent_id:
+          type: string
+        hypothesis:
+          type: string
+        methodology:
+          type: string
+        config:
+          type: object
+        results_data:
+          type: object
+        conclusions:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        claimed_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+
+    StateLogEntry:
+      type: object
+      properties:
+        from_state:
+          type: string
+        to_state:
+          type: string
+        agent_id:
+          type: string
+        metadata:
+          type: object
+        timestamp:
+          type: string
+          format: date-time
+
+    HealthCheck:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        components:
+          type: object
+          properties:
+            database:
+              type: object
+              properties:
+                status:
+                  type: string
+                details:
+                  type: object
+            vector_store:
+              type: object
+              properties:
+                status:
+                  type: string
+                details:
+                  type: object
+            embedding_model:
+              type: object
+              properties:
+                status:
+                  type: string
+                model_name:
+                  type: string
+            pipeline:
+              type: object
+              properties:
+                status:
+                  type: string
+                active_operations:
+                  type: integer
+
+    Metrics:
+      type: object
+      properties:
+        pipeline:
+          type: object
+          properties:
+            papers_pending_extraction:
+              type: integer
+            papers_pending_embedding:
+              type: integer
+            extraction_rate_per_hour:
+              type: number
+            embedding_rate_per_hour:
+              type: number
+            last_sync_at:
+              type: string
+            errors_last_24h:
+              type: integer
+        research_room:
+          type: object
+          properties:
+            total_items:
+              type: integer
+            items_last_24h:
+              type: integer
+            active_experiments:
+              type: integer
+            active_agents:
+              type: integer
+
+    ActivityEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        event_type:
+          type: string
+        agent_id:
+          type: string
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+        details:
+          type: object
+        timestamp:
+          type: string
+          format: date-time

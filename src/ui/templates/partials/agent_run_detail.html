@@ -1,0 +1,106 @@
+<div data-run-status="{{ run.status }}">
+
+<div class="grid grid-2 mb-1">
+    <div class="card">
+        <div class="card-header">Run Details</div>
+        <div class="card-body">
+            <p><strong>ID:</strong> {{ run.id }}</p>
+            <p><strong>Agent:</strong> {{ run.agent_id }}</p>
+            <p><strong>Status:</strong> <span class="badge badge-{{ run.status }}">{{ run.status }}</span></p>
+            <p><strong>Created:</strong> {{ run.created_at[:19] if run.created_at else '-' }}</p>
+            {% if run.started_at %}<p><strong>Started:</strong> {{ run.started_at[:19] }}</p>{% endif %}
+            {% if run.completed_at %}<p><strong>Completed:</strong> {{ run.completed_at[:19] }}</p>{% endif %}
+            {% if run.error_message %}
+            <p><strong>Error:</strong> <span style="color:#991b1b;">{{ run.error_message }}</span></p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Budget</div>
+        <div class="card-body">
+            {% set step_pct = (run.steps_taken / run.step_budget * 100) if run.step_budget > 0 else 0 %}
+            {% set token_pct = (run.tokens_used / run.token_budget * 100) if run.token_budget > 0 else 0 %}
+            <p><strong>Steps:</strong> {{ run.steps_taken }} / {{ run.step_budget }}</p>
+            <div class="progress-bar mb-1">
+                <div class="progress-fill blue" style="width:{{ step_pct|round }}%;"></div>
+                <span class="progress-label">{{ step_pct|round(1) }}%</span>
+            </div>
+            <p><strong>Tokens:</strong> {{ "{:,}".format(run.tokens_used) }} / {{ "{:,}".format(run.token_budget) }}</p>
+            <div class="progress-bar mb-1">
+                <div class="progress-fill green" style="width:{{ [token_pct, 100]|min|round }}%;"></div>
+                <span class="progress-label">{{ token_pct|round(1) }}%</span>
+            </div>
+            <p><strong>Items created:</strong> {{ (run.items_created|length) if run.items_created else 0 }}</p>
+            <p><strong>Experiments:</strong> {{ (run.experiments_created|length) if run.experiments_created else 0 }}</p>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-1">
+    <div class="card-header">Directive</div>
+    <div class="card-body">
+        <p>{{ run.directive }}</p>
+    </div>
+</div>
+
+{% if run.summary %}
+<div class="card mb-1">
+    <div class="card-header">Summary</div>
+    <div class="card-body">
+        <p>{{ run.summary }}</p>
+    </div>
+</div>
+{% endif %}
+
+{% if run.items_created %}
+<div class="card mb-1">
+    <div class="card-header">Research Items Created</div>
+    <div class="card-body">
+        {% for item_id in run.items_created %}
+        <a href="/ui/research/threads/{{ item_id }}" class="badge badge-idea" style="margin-right:0.25rem; margin-bottom:0.25rem;">{{ item_id[:16] }}</a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if run.experiments_created %}
+<div class="card mb-1">
+    <div class="card-header">Experiments Created</div>
+    <div class="card-body">
+        {% for exp_id in run.experiments_created %}
+        <a href="/ui/experiments/{{ exp_id }}" class="badge badge-proposed" style="margin-right:0.25rem; margin-bottom:0.25rem;">{{ exp_id[:16] }}</a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if log %}
+<div class="card">
+    <div class="card-header">Step Log ({{ log|length }} entries)</div>
+    <div class="card-body">
+        <div class="timeline">
+            {% for entry in log %}
+            <div class="timeline-item">
+                <div class="timeline-time">
+                    Step {{ entry.step_number }} &middot; {{ entry.timestamp[:19] if entry.timestamp else '' }}
+                    {% if entry.tokens_used %} &middot; {{ entry.tokens_used }} tokens{% endif %}
+                </div>
+                <div class="timeline-label">
+                    <span class="badge badge-{{ entry.phase }}">{{ entry.phase }}</span>
+                    <strong>{{ entry.action_type }}</strong>
+                </div>
+                {% if entry.input_summary %}
+                <div class="text-sm text-muted" style="margin-top:0.25rem;">In: {{ entry.input_summary[:200] }}</div>
+                {% endif %}
+                {% if entry.output_summary %}
+                <div class="text-sm" style="margin-top:0.25rem;">{{ entry.output_summary[:300] }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+</div>

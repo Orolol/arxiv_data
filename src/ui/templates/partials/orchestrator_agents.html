@@ -1,0 +1,33 @@
+{% if agents %}
+{% for agent in agents %}
+<div class="card agent-card" style="margin-bottom: 0.5rem; padding: 0.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="/ui/agents/runs/{{ agent.id }}">{{ agent.id[:16] }}...</a>
+        <span class="badge badge-{{ agent.status }}">{{ agent.status }}</span>
+    </div>
+    <div class="text-muted" style="font-size: 0.85em;">{{ agent.directive[:80] }}</div>
+    <div class="progress-bar" style="margin-top: 0.25rem;">
+        {% set step_pct = (agent.steps_taken / agent.step_budget * 100) if agent.step_budget > 0 else 0 %}
+        <div class="progress-fill" style="width: {{ step_pct|int }}%"></div>
+    </div>
+    <div style="font-size: 0.8em; display: flex; justify-content: space-between;">
+        <span>Steps: {{ agent.steps_taken }}/{{ agent.step_budget }}</span>
+        <span>Tokens: {{ agent.tokens_used }}</span>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="text-muted" style="padding: 1rem; text-align: center;">
+    No agents spawned yet.
+</div>
+{% endif %}
+
+{% if session and session.get('research_plan') %}
+{% set plan = session.research_plan %}
+{% if plan and plan.get('sub_topics') %}
+<div style="margin-top: 0.5rem; font-size: 0.85em;">
+    <strong>Plan v{{ plan.get('version', 1) }}</strong>
+    — {{ plan.sub_topics | selectattr('status', 'equalto', 'completed') | list | length }}/{{ plan.sub_topics | length }} completed
+</div>
+{% endif %}
+{% endif %}

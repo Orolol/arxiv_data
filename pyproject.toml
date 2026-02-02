@@ -36,8 +36,21 @@ dependencies = [
     "typer>=0.12.0",
     "rich>=13.0.0",
 
+    # UI
+    "jinja2>=3.1.0",
+    "python-multipart>=0.0.9",
+    "websockets>=12.0",
+
+    # Observability
+    "structlog>=24.1.0",
+
     # Utilities
     "python-dotenv>=1.0.0",
+
+    # LLM / Knowledge Graph
+    "litellm>=1.0.0",
+    "instructor>=1.0.0",
+    "scikit-learn>=1.4.0",
 ]
 
 [project.scripts]

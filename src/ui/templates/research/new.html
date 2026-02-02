@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}New Research Directive - arXiv Research Workspace{% endblock %}
+{% block nav_research %}active{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center;" class="mb-1">
+    <h1 class="section-title" style="margin-bottom:0;">New Research Directive</h1>
+    <a href="/ui/research/threads" class="btn btn-secondary btn-sm">Back to Threads</a>
+</div>
+
+{% if success %}
+<div class="alert alert-success">{{ success }}</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <form action="/ui/research/new" method="post">
+            <div class="form-group">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" required value="{{ title if title is defined else '' }}" placeholder="Research directive title">
+            </div>
+            <div class="form-group">
+                <label for="content">Content</label>
+                <textarea id="content" name="content" required placeholder="Describe the research direction, goals, and context...">{{ content if content is defined else '' }}</textarea>
+            </div>
+            <div class="form-group">
+                <label for="tags">Tags (comma-separated)</label>
+                <input type="text" id="tags" name="tags" value="{{ tags if tags is defined else '' }}" placeholder="llm, attention, efficiency">
+            </div>
+            <div class="form-group">
+                <label for="referenced_papers">Referenced Papers (comma-separated arXiv IDs)</label>
+                <input type="text" id="referenced_papers" name="referenced_papers" value="{{ referenced_papers if referenced_papers is defined else '' }}" placeholder="2401.12345, 2312.67890">
+            </div>
+            <button type="submit" class="btn btn-primary">Create Directive</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

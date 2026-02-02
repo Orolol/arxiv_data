@@ -56,17 +56,55 @@ class EnrichedPaperChunk(LanceModel):
     vector: Vector(settings.embedding_dimension)
 
 
+class ResearchItemVector(LanceModel):
+    """LanceDB model for research room item embeddings."""
+    id: str
+    content: str
+    item_type: str
+    author_agent_id: str
+    tags: str  # JSON array
+    status: str
+    created_at: str
+    vector: Vector(settings.embedding_dimension)
+
+
+class KGNodeVector(LanceModel):
+    """LanceDB model for KG node embeddings."""
+    id: str
+    node_type: str
+    name: str
+    description: str
+    source_paper_ids: str  # JSON
+    cluster_id: str
+    vector: Vector(settings.embedding_dimension)
+
+
+class KGClusterVector(LanceModel):
+    """LanceDB model for KG cluster embeddings."""
+    id: str
+    name: str
+    summary: str
+    parent_cluster_id: str
+    vector: Vector(settings.embedding_dimension)
+
+
 class VectorStore:
     """LanceDB vector store for semantic search."""
 
     TABLE_NAME = "paper_chunks"
     TABLE_NAME_V2 = "enriched_paper_chunks"
+    TABLE_NAME_RESEARCH = "research_item_vectors"
+    TABLE_NAME_KG_NODES = "kg_node_vectors"
+    TABLE_NAME_KG_CLUSTERS = "kg_cluster_vectors"
 
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = db_path or settings.lancedb_path
         self.db = lancedb.connect(str(self.db_path))
         self._init_table()
         self._init_enriched_table()
+        self._init_research_table()
+        self._init_kg_node_table()
+        self._init_kg_cluster_table()
 
     def _init_table(self):
         """Initialize the paper chunks table if it doesn't exist (legacy v1)."""
@@ -103,6 +141,18 @@ class VectorStore:
                 pass
         else:
             self.enriched_table = self.db.open_table(self.TABLE_NAME_V2)
+
+    def _init_research_table(self):
+        """Initialize the research item vectors table."""
+        if self.TABLE_NAME_RESEARCH not in self.db.table_names():
+            self.db.create_table(self.TABLE_NAME_RESEARCH, schema=ResearchItemVector)
+            self.research_table = self.db.open_table(self.TABLE_NAME_RESEARCH)
+            try:
+                self.research_table.create_index(metric="cosine", num_partitions=256, num_sub_vectors=96)
+            except Exception:
+                pass
+        else:
+            self.research_table = self.db.open_table(self.TABLE_NAME_RESEARCH)
 
     def add_chunks(
         self,
@@ -722,3 +772,136 @@ class VectorStore:
             "is_key_result": bool(row["is_key_result"]),
             "score": float(row["_distance"]) if "_distance" in row else 0.0
         }
+
+    # ======================================
+    # Research Item Methods
+    # ======================================
+
+    def search_similar_research_items(self, query_embedding: np.ndarray, limit: int = 5,
+                                       item_types: Optional[list[str]] = None,
+                                       exclude_status: Optional[str] = "archived") -> list[dict]:
+        query = self.research_table.search(query_embedding.tolist())
+        filters = []
+        if item_types:
+            type_filter = " OR ".join([f"item_type = '{t}'" for t in item_types])
+            filters.append(f"({type_filter})")
+        if exclude_status:
+            filters.append(f"status != '{exclude_status}'")
+        if filters:
+            query = query.where(" AND ".join(filters))
+        results = query.limit(limit).to_pandas()
+        return [
+            {"id": row["id"], "content": row["content"][:200], "item_type": row["item_type"],
+             "score": float(row.get("_distance", 0.0)), "created_at": row["created_at"]}
+            for _, row in results.iterrows()
+        ]
+
+    def add_research_item(self, item_id: str, content: str, item_type: str,
+                          author_agent_id: str, tags: list, status: str,
+                          created_at: str, embedding: np.ndarray) -> str:
+        record = ResearchItemVector(
+            id=item_id, content=content, item_type=item_type,
+            author_agent_id=author_agent_id, tags=json.dumps(tags),
+            status=status, created_at=created_at, vector=embedding.tolist()
+        )
+        self.research_table.add([record.model_dump()])
+        return item_id
+
+    # ======================================
+    # KG Node/Cluster Table Init
+    # ======================================
+
+    def _init_kg_node_table(self):
+        if self.TABLE_NAME_KG_NODES not in self.db.table_names():
+            self.db.create_table(self.TABLE_NAME_KG_NODES, schema=KGNodeVector)
+            self.kg_node_table = self.db.open_table(self.TABLE_NAME_KG_NODES)
+            try:
+                self.kg_node_table.create_index(metric="cosine", num_partitions=256, num_sub_vectors=96)
+            except Exception:
+                pass
+        else:
+            self.kg_node_table = self.db.open_table(self.TABLE_NAME_KG_NODES)
+
+    def _init_kg_cluster_table(self):
+        if self.TABLE_NAME_KG_CLUSTERS not in self.db.table_names():
+            self.db.create_table(self.TABLE_NAME_KG_CLUSTERS, schema=KGClusterVector)
+            self.kg_cluster_table = self.db.open_table(self.TABLE_NAME_KG_CLUSTERS)
+            try:
+                self.kg_cluster_table.create_index(metric="cosine", num_partitions=256, num_sub_vectors=96)
+            except Exception:
+                pass
+        else:
+            self.kg_cluster_table = self.db.open_table(self.TABLE_NAME_KG_CLUSTERS)
+
+    # ======================================
+    # KG Node Vector Methods
+    # ======================================
+
+    def add_kg_node(self, node_id: str, node_type: str, name: str, description: str,
+                    source_paper_ids: list, cluster_id: str, embedding: np.ndarray) -> str:
+        record = KGNodeVector(
+            id=node_id, node_type=node_type, name=name, description=description[:500],
+            source_paper_ids=json.dumps(source_paper_ids),
+            cluster_id=cluster_id or "",
+            vector=embedding.tolist()
+        )
+        self.kg_node_table.add([record.model_dump()])
+        return node_id
+
+    def add_kg_nodes_batch(self, records: list[dict]) -> None:
+        """Add multiple KG nodes in a single LanceDB insert to avoid compaction spikes."""
+        if not records:
+            return
+        self.kg_node_table.add(records)
+
+    def search_kg_nodes(self, query_embedding: np.ndarray, limit: int = 10,
+                         node_types: Optional[list[str]] = None) -> list[dict]:
+        query = self.kg_node_table.search(query_embedding.tolist())
+        if node_types:
+            type_filter = " OR ".join([f"node_type = '{t}'" for t in node_types])
+            query = query.where(f"({type_filter})")
+        results = query.limit(limit).to_pandas()
+        return [
+            {"id": row["id"], "node_type": row["node_type"], "name": row["name"],
+             "description": row["description"], "cluster_id": row["cluster_id"],
+             "score": float(row.get("_distance", 0.0))}
+            for _, row in results.iterrows()
+        ]
+
+    def get_all_kg_node_vectors(self, limit: int = 50000) -> list[dict]:
+        """Get all KG node vectors for clustering."""
+        results = self.kg_node_table.search().limit(limit).to_pandas()
+        return [
+            {"id": row["id"], "node_type": row["node_type"], "name": row["name"],
+             "vector": row["vector"]}
+            for _, row in results.iterrows()
+        ]
+
+    def delete_kg_node(self, node_id: str) -> None:
+        try:
+            self.kg_node_table.delete(f"id = '{node_id}'")
+        except Exception:
+            pass
+
+    # ======================================
+    # KG Cluster Vector Methods
+    # ======================================
+
+    def add_kg_cluster(self, cluster_id: str, name: str, summary: str,
+                        parent_cluster_id: str, embedding: np.ndarray) -> str:
+        record = KGClusterVector(
+            id=cluster_id, name=name, summary=summary[:500],
+            parent_cluster_id=parent_cluster_id or "",
+            vector=embedding.tolist()
+        )
+        self.kg_cluster_table.add([record.model_dump()])
+        return cluster_id
+
+    def search_kg_clusters(self, query_embedding: np.ndarray, limit: int = 10) -> list[dict]:
+        results = self.kg_cluster_table.search(query_embedding.tolist()).limit(limit).to_pandas()
+        return [
+            {"id": row["id"], "name": row["name"], "summary": row["summary"],
+             "parent_cluster_id": row["parent_cluster_id"],
+             "score": float(row.get("_distance", 0.0))}
+            for _, row in results.iterrows()
+        ]
